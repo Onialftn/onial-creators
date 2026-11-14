@@ -109,16 +109,9 @@ export function GraficoEquipe({ dias, valores, gastos, total, delta, nomeMesAnte
         <Variacao delta={delta} nomeMesAnterior={nomeMesAnterior} />
       </div>
       <Linha dias={dias} valores={valores} cor="var(--gold)" formatar={(v) => `${formatarNumero(v)} views`} formatarEixo={compacto} rotulo="Views da equipe em cada dia"
-        extra={gastos ? { titulo: "Gasto", valor: (i) => formatarReais(gastos[i]?.total ?? 0), dica: "gasto no dia", detalhe: (i) => detalheGasto(gastos[i]) } : undefined} />
+        extra={gastos ? { titulo: "Gasto", valor: (i) => formatarReais(gastos[i]?.total ?? 0), dica: "gasto no dia" } : undefined} />
     </section>
   );
-}
-
-/** "views R$ 320,91 · constância R$ 32,09 · gravação R$ 25,00" (só o que teve gasto no dia) */
-function detalheGasto(g?: GastoDia) {
-  if (!g) return "";
-  const partes: [string, number][] = [["views", g.views], ["constância", g.constancia], ["meta", g.meta], ["gravações", g.gravacoes], ["extras", g.extras]];
-  return partes.filter(([, v]) => v > 0).map(([n, v]) => `${n} ${formatarReais(v)}`).join(" · ");
 }
 
 /** "1,2 mi", "35 mil", "800" */
@@ -143,7 +136,7 @@ function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo, extra }: {
   formatarEixo: (v: number) => string;
   rotulo: string;
   /** segunda informação de cada dia, mostrada embaixo do número e numa coluna da tabela (ex.: gasto do dia) */
-  extra?: { titulo: string; valor: (i: number) => string; dica: string; detalhe?: (i: number) => string };
+  extra?: { titulo: string; valor: (i: number) => string; dica: string };
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(0);
@@ -220,7 +213,6 @@ function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo, extra }: {
           <div role="status" className="grafico-dica" style={{ left: Math.min(Math.max(fx, extra ? 95 : 70), largura - (extra ? 95 : 70)), top: 0 }}>
             <div className="num" style={{ fontSize: 18, color: "var(--strong)" }}>{formatar(valores[foco])}</div>
             {extra && <div className="num" style={{ fontSize: 16, color: "var(--ouro-texto)" }}>{extra.valor(foco)} <span style={{ fontFamily: "Inter, sans-serif", fontSize: 11, color: "var(--muted)" }}>{extra.dica}</span></div>}
-            {extra?.detalhe && extra.detalhe(foco) && <div style={{ fontSize: 11, color: "var(--muted)" }}>{extra.detalhe(foco)}</div>}
             <div style={{ fontSize: 12, color: "var(--muted)" }}>{dataCurta(dias[foco])}</div>
           </div>
         )}
@@ -230,7 +222,7 @@ function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo, extra }: {
         <div className="overflow-x-auto" style={{ marginTop: 8 }}>
           <table className="table" style={{ minWidth: 260 }}>
             <thead><tr><th scope="col">DIA</th><th scope="col">{rotulo.toUpperCase()}</th>{extra && <th scope="col">{extra.titulo.toUpperCase()}</th>}</tr></thead>
-            <tbody>{valores.map((v, i) => <tr key={dias[i]}><td>{dataCurta(dias[i])}</td><td className="num" style={{ fontSize: 16 }}>{formatar(v)}</td>{extra && <td><span className="num" style={{ fontSize: 16, color: "var(--ouro-texto)" }}>{extra.valor(i)}</span>{extra.detalhe?.(i) && <div style={{ fontSize: 11, color: "var(--muted)" }}>{extra.detalhe(i)}</div>}</td>}</tr>).reverse()}</tbody>
+            <tbody>{valores.map((v, i) => <tr key={dias[i]}><td>{dataCurta(dias[i])}</td><td className="num" style={{ fontSize: 16 }}>{formatar(v)}</td>{extra && <td className="num" style={{ fontSize: 16, color: "var(--ouro-texto)" }}>{extra.valor(i)}</td>}</tr>).reverse()}</tbody>
           </table>
         </div>
       </details>
