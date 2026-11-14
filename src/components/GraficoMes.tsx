@@ -97,7 +97,7 @@ function Variacao({ delta, nomeMesAnterior, curto = false }: { delta: number | n
 }
 
 /** Painel do gestor (modelo C): views da equipe em cada dia do mês, com a comparação com o mesmo período do mês passado. */
-export function GraficoEquipe({ dias, valores, total, delta, nomeMesAnterior }: { dias: string[]; valores: number[]; total: number; delta: number | null; nomeMesAnterior: string }) {
+export function GraficoEquipe({ dias, valores, gastos, total, delta, nomeMesAnterior }: { dias: string[]; valores: number[]; gastos?: number[]; total: number; delta: number | null; nomeMesAnterior: string }) {
   return (
     <section className="card flex min-w-0 flex-col" style={{ gap: 10 }}>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -107,7 +107,8 @@ export function GraficoEquipe({ dias, valores, total, delta, nomeMesAnterior }: 
         </div>
         <Variacao delta={delta} nomeMesAnterior={nomeMesAnterior} />
       </div>
-      <Linha dias={dias} valores={valores} cor="var(--gold)" formatar={(v) => `${formatarNumero(v)} views`} formatarEixo={compacto} rotulo="Views da equipe em cada dia" />
+      <Linha dias={dias} valores={valores} cor="var(--gold)" formatar={(v) => `${formatarNumero(v)} views`} formatarEixo={compacto} rotulo="Views da equipe em cada dia"
+        extra={gastos ? { titulo: "Gasto", valor: (i) => formatarReais(gastos[i] ?? 0), dica: "gasto no dia" } : undefined} />
     </section>
   );
 }
@@ -126,13 +127,15 @@ function degrau(maximo: number, linhas = 3) {
   return ([1, 2, 2.5, 5, 10].find((m) => m * base >= bruto) ?? 10) * base;
 }
 
-function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo }: {
+function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo, extra }: {
   dias: string[];
   valores: number[];
   cor: string;
   formatar: (v: number) => string;
   formatarEixo: (v: number) => string;
   rotulo: string;
+  /** segunda informação de cada dia, mostrada embaixo do número e numa coluna da tabela (ex.: gasto do dia) */
+  extra?: { titulo: string; valor: (i: number) => string; dica: string };
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(0);
@@ -206,8 +209,9 @@ function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo }: {
           </svg>
         )}
         {foco !== null && (
-          <div role="status" className="grafico-dica" style={{ left: Math.min(Math.max(fx, 70), largura - 70), top: 0 }}>
+          <div role="status" className="grafico-dica" style={{ left: Math.min(Math.max(fx, extra ? 95 : 70), largura - (extra ? 95 : 70)), top: 0 }}>
             <div className="num" style={{ fontSize: 18, color: "var(--strong)" }}>{formatar(valores[foco])}</div>
+            {extra && <div className="num" style={{ fontSize: 16, color: "var(--ouro-texto)" }}>{extra.valor(foco)} <span style={{ fontFamily: "Inter, sans-serif", fontSize: 11, color: "var(--muted)" }}>{extra.dica}</span></div>}
             <div style={{ fontSize: 12, color: "var(--muted)" }}>{dataCurta(dias[foco])}</div>
           </div>
         )}
@@ -216,8 +220,8 @@ function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo }: {
         <summary style={{ cursor: "pointer", color: "var(--accent-text)", width: "fit-content" }}>Ver os números de cada dia</summary>
         <div className="overflow-x-auto" style={{ marginTop: 8 }}>
           <table className="table" style={{ minWidth: 260 }}>
-            <thead><tr><th scope="col">DIA</th><th scope="col">{rotulo.toUpperCase()}</th></tr></thead>
-            <tbody>{valores.map((v, i) => <tr key={dias[i]}><td>{dataCurta(dias[i])}</td><td className="num" style={{ fontSize: 16 }}>{formatar(v)}</td></tr>).reverse()}</tbody>
+            <thead><tr><th scope="col">DIA</th><th scope="col">{rotulo.toUpperCase()}</th>{extra && <th scope="col">{extra.titulo.toUpperCase()}</th>}</tr></thead>
+            <tbody>{valores.map((v, i) => <tr key={dias[i]}><td>{dataCurta(dias[i])}</td><td className="num" style={{ fontSize: 16 }}>{formatar(v)}</td>{extra && <td className="num" style={{ fontSize: 16, color: "var(--ouro-texto)" }}>{extra.valor(i)}</td>}</tr>).reverse()}</tbody>
           </table>
         </div>
       </details>

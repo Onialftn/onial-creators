@@ -8,7 +8,7 @@ import { REDES } from "@/lib/coleta/redes";
 import { resumoDoMes, usuarioAtual, viewsPorDia } from "@/lib/dados";
 import { diasNoMes, hojeBrasil, mesAnterior, mesDe, nomeMes, quandoFoi } from "@/lib/datas";
 import { inicioDoMes } from "@/lib/ia/uso";
-import { formatarNumero, formatarReais } from "@/lib/pagamento";
+import { calcularPagamento, formatarNumero, formatarReais } from "@/lib/pagamento";
 import { coletarAgora } from "./acoes";
 import { BotaoColetar } from "@/components/BotaoColetar";
 import { AbasGestor, Retorno } from "./comum";
@@ -51,6 +51,10 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
   const somaDia = (d: { por: Record<string, number> }) => d.por.tiktok + d.por.youtube + d.por.instagram;
   const porDia = new Map<string, number>();
   for (const dc of diasCriadores) for (const d of dc) porDia.set(d.dia, (porDia.get(d.dia) ?? 0) + somaDia(d));
+  // gasto do dia (pedido do dono): o bruto das views do dia (R$ 5 a cada mil), só de quem recebe (sem a conta da Onial).
+  // Constância, metas, gravações e extras são do mês inteiro: não entram no gasto de cada dia.
+  const viewsPagasPorDia = new Map<string, number>();
+  diasCriadores.forEach((dc, i) => { if (recebe(lista[i].id)) for (const d of dc) viewsPagasPorDia.set(d.dia, (viewsPagasPorDia.get(d.dia) ?? 0) + somaDia(d)); });
   const diasGrafico = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b)).filter(([dia, v]) => dia < hoje || (dia === hoje && v > 0));
   const diaHoje = Number(hoje.slice(8));
   const viewsAntes = diasAntes.flat().filter((d) => Number(d.dia.slice(8)) <= diaHoje).reduce((a, d) => a + somaDia(d), 0);
@@ -109,7 +113,7 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
       )}
 
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,420px),1fr))" }}>
-        <GraficoEquipe dias={diasGrafico.map(([d]) => d)} valores={diasGrafico.map(([, v]) => v)} total={viewsEquipe} delta={deltaEquipe} nomeMesAnterior={nomeMes(antes).split(" ")[0].toLowerCase()} />
+        <GraficoEquipe dias={diasGrafico.map(([d]) => d)} valores={diasGrafico.map(([, v]) => v)} gastos={diasGrafico.map(([d]) => calcularPagamento(viewsPagasPorDia.get(d) ?? 0, null, 0).brutoCentavos)} total={viewsEquipe} delta={deltaEquipe} nomeMesAnterior={nomeMes(antes).split(" ")[0].toLowerCase()} />
 
         <section className="card flex flex-col" style={{ gap: 14 }}>
           <div className="flex flex-col" style={{ gap: 4 }}>
