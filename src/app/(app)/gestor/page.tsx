@@ -6,9 +6,10 @@ import { GraficoEquipe } from "@/components/GraficoMes";
 import { Icone, LogoPlataforma, NOME_PLATAFORMA } from "@/components/Icone";
 import { REDES } from "@/lib/coleta/redes";
 import { resumoDoMes, usuarioAtual, viewsPorDia } from "@/lib/dados";
-import { diasNoMes, hojeBrasil, mesAnterior, mesDe, nomeMes, quandoFoi } from "@/lib/datas";
+import { diasNoMes, hojeBrasil, mesAnterior, mesDe, nomeMes, primeiroDia, quandoFoi, ultimoDia } from "@/lib/datas";
+import { gastoPorDia } from "@/lib/gasto-dia";
 import { inicioDoMes } from "@/lib/ia/uso";
-import { calcularPagamento, formatarNumero, formatarReais } from "@/lib/pagamento";
+import { formatarNumero, formatarReais } from "@/lib/pagamento";
 import { coletarAgora } from "./acoes";
 import { BotaoColetar } from "@/components/BotaoColetar";
 import { AbasGestor, Retorno } from "./comum";
@@ -25,7 +26,7 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
   const { data: criadores } = await sb.from("perfis").select("id, nome, foto_url, recebe").eq("papel", "criador").order("nome");
   const lista = criadores ?? [];
   const antes = mesAnterior(mes);
-  const [resumos, diasCriadores, diasAntes, { data: contas }, { data: mapas }, { data: pags }, { data: usoIa }, ultima, { data: libs }, { count: extrasEsperando }] = await Promise.all([
+  const [resumos, diasCriadores, diasAntes, { data: contas }, { data: mapas }, { data: pags }, { data: usoIa }, ultima, { data: libs }, { count: extrasEsperando }, { data: gravacoesMes }, { data: extrasMes }] = await Promise.all([
     Promise.all(lista.map((cr) => resumoDoMes(sb, cr.id, mes))),
     Promise.all(lista.map((cr) => viewsPorDia(sb, cr.id, mes))),
     Promise.all(lista.map((cr) => viewsPorDia(sb, cr.id, antes))),
@@ -36,6 +37,9 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
     sb.from("contas_plataforma").select("ultima_coleta").not("ultima_coleta", "is", null).order("ultima_coleta", { ascending: false }).limit(1).maybeSingle(),
     sb.from("liberacoes").select("criador_id, rede, usuario").eq("liberado", false),
     sb.from("entregas_extra").select("extra_id", { count: "exact", head: true }).eq("status", "enviado"),
+    // para o gasto de cada dia: gravações confirmadas (dia da gravação) e extras aprovados (dia da aprovação)
+    sb.from("ajudas").select("ajudante_id, pedidos_ajuda!inner(dia, status)").eq("presente", true).eq("pedidos_ajuda.status", "feito").gte("pedidos_ajuda.dia", primeiroDia(mes)).lte("pedidos_ajuda.dia", ultimoDia(mes)),
+    sb.from("entregas_extra").select("criador_id, aprovado_em, extras!inner(valor_centavos)").eq("status", "aprovado").eq("mes", mes),
   ]);
 
   const viewsEquipe = resumos.reduce((a, r) => a + r.views, 0);
@@ -51,10 +55,21 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
   const somaDia = (d: { por: Record<string, number> }) => d.por.tiktok + d.por.youtube + d.por.instagram;
   const porDia = new Map<string, number>();
   for (const dc of diasCriadores) for (const d of dc) porDia.set(d.dia, (porDia.get(d.dia) ?? 0) + somaDia(d));
-  // gasto do dia (pedido do dono): o bruto das views do dia (R$ 5 a cada mil), só de quem recebe (sem a conta da Onial).
-  // Constância, metas, gravações e extras são do mês inteiro: não entram no gasto de cada dia.
-  const viewsPagasPorDia = new Map<string, number>();
-  diasCriadores.forEach((dc, i) => { if (recebe(lista[i].id)) for (const d of dc) viewsPagasPorDia.set(d.dia, (viewsPagasPorDia.get(d.dia) ?? 0) + somaDia(d)); });
+  // gasto de cada dia (pedido do dono), só de quem recebe (sem a conta da Onial): views, constância, meta, gravações e extras
+  const umSo = <T,>(x: T | T[]) => (Array.isArray(x) ? x[0] : x);
+  const gastos = gastoPorDia(
+    [...porDia.keys()].sort(),
+    lista.map((cr, i) => ({ cr, i })).filter(({ cr }) => recebe(cr.id)).map(({ i }) => ({
+      viewsPorDia: new Map(diasCriadores[i].map((d) => [d.dia, somaDia(d)])),
+      percentual: resumos[i].pagamento.percentualConstancia,
+      meta: resumos[i].meta,
+      bonusMeta: resumos[i].pagamento.bonusMetaCentavos,
+    })),
+    ((gravacoesMes ?? []) as unknown as { ajudante_id: string; pedidos_ajuda: { dia: string } | { dia: string }[] }[])
+      .filter((a) => recebe(a.ajudante_id)).map((a) => String(umSo(a.pedidos_ajuda)?.dia)),
+    ((extrasMes ?? []) as unknown as { criador_id: string; aprovado_em: string | null; extras: { valor_centavos: number } | { valor_centavos: number }[] }[])
+      .filter((e) => recebe(e.criador_id) && e.aprovado_em).map((e) => ({ dia: hojeBrasil(new Date(e.aprovado_em!)), centavos: Number(umSo(e.extras)?.valor_centavos ?? 0) })),
+  );
   const diasGrafico = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b)).filter(([dia, v]) => dia < hoje || (dia === hoje && v > 0));
   const diaHoje = Number(hoje.slice(8));
   const viewsAntes = diasAntes.flat().filter((d) => Number(d.dia.slice(8)) <= diaHoje).reduce((a, d) => a + somaDia(d), 0);
@@ -113,7 +128,7 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
       )}
 
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,420px),1fr))" }}>
-        <GraficoEquipe dias={diasGrafico.map(([d]) => d)} valores={diasGrafico.map(([, v]) => v)} gastos={diasGrafico.map(([d]) => calcularPagamento(viewsPagasPorDia.get(d) ?? 0, null, 0).brutoCentavos)} total={viewsEquipe} delta={deltaEquipe} nomeMesAnterior={nomeMes(antes).split(" ")[0].toLowerCase()} />
+        <GraficoEquipe dias={diasGrafico.map(([d]) => d)} valores={diasGrafico.map(([, v]) => v)} gastos={diasGrafico.map(([d]) => gastos.get(d)!)} total={viewsEquipe} delta={deltaEquipe} nomeMesAnterior={nomeMes(antes).split(" ")[0].toLowerCase()} />
 
         <section className="card flex flex-col" style={{ gap: 14 }}>
           <div className="flex flex-col" style={{ gap: 4 }}>
