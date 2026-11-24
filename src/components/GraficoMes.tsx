@@ -121,6 +121,8 @@ function compacto(v: number) {
   return formatarNumero(Math.round(v));
 }
 
+const DIAS_SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
 /** degraus "redondos" para o eixo: 1, 2, 2,5 ou 5 × 10ⁿ */
 function degrau(maximo: number, linhas = 3) {
   const bruto = Math.max(1, maximo) / linhas;
@@ -166,6 +168,8 @@ function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo, extra }: {
   const indicesX = n <= 7 ? dias.map((_, i) => i) : [...new Set([0, 1, 2, 3, 4].map((k) => Math.round((k * (n - 1)) / 4)))];
   const rotulosX = indicesX.map((i) => ({ d: dias[i], i }));
   const dataCurta = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
+  // "13/11 · sexta" (conta em UTC para o fuso do aparelho não trocar o dia)
+  const dataComSemana = (d: string) => `${dataCurta(d)} · ${DIAS_SEMANA[new Date(`${d.slice(0, 10)}T12:00:00Z`).getUTCDay()]}`;
 
   function mover(e: React.PointerEvent<SVGSVGElement>) {
     if (!valores.length) return;
@@ -213,7 +217,7 @@ function Linha({ dias, valores, cor, formatar, formatarEixo, rotulo, extra }: {
           <div role="status" className="grafico-dica" style={{ left: Math.min(Math.max(fx, extra ? 95 : 70), largura - (extra ? 95 : 70)), top: 0 }}>
             <div className="num" style={{ fontSize: 18, color: "var(--strong)" }}>{formatar(valores[foco])}</div>
             {extra && <div className="num" style={{ fontSize: 16, color: "var(--ouro-texto)" }}>{extra.valor(foco)} <span style={{ fontFamily: "Inter, sans-serif", fontSize: 11, color: "var(--muted)" }}>{extra.dica}</span></div>}
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>{dataCurta(dias[foco])}</div>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>{dataComSemana(dias[foco])}</div>
           </div>
         )}
       </div>
