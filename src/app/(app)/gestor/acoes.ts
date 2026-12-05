@@ -9,7 +9,6 @@ import { resolverCanal } from "@/lib/ideias";
 import { gerarNotificacoes, notificar } from "@/lib/notificacoes";
 import { formatarNumero, formatarReais } from "@/lib/pagamento";
 import { nomeMes } from "@/lib/datas";
-import { gerarParcelasDoMes } from "@/lib/financeiro-escrita";
 
 async function gestor() {
   const ctx = await usuarioAtual();
@@ -162,31 +161,58 @@ export async function lancarViews(f: FormData) {
 }
 
 export async function fecharMes(f: FormData) {
-  const { sb, perfil } = await gestor();
+  const { sb } = await gestor();
   const criador = texto(f, "criador");
   const mes = texto(f, "mes");
   const { data: saida } = await sb.from("perfis").select("desligado_em").eq("id", criador).maybeSingle();
   if (saida?.desligado_em && mes >= String(saida.desligado_em).slice(0, 7)) voltar(criador, `Ele saiu da equipe em ${String(saida.desligado_em).split("-").reverse().join("/")}: esse mês não conta.`);
   const r = await resumoDoMes(sb, criador, mes);
   const p = r.pagamento;
-  // o status do mês fica só como registro: quem diz o que foi pago são as parcelas e os pagamentos registrados
-  const { data: antes } = await sb.from("pagamentos").select("status").eq("criador_id", criador).eq("mes", mes).maybeSingle();
+  // recalcular não desfaz o que já foi pago
+  const { data: antes } = await sb.from("pagamentos").select("pago_centavos").eq("criador_id", criador).eq("mes", mes).maybeSingle();
+  const jaPago = Number(antes?.pago_centavos ?? 0);
   await sb.from("pagamentos").upsert(
-    { criador_id: criador, mes, views: p.views, faltas: p.faltas, bruto_centavos: p.brutoCentavos, constancia_centavos: p.constanciaCentavos, bonus_meta_centavos: p.bonusMetaCentavos, bonus_ajuda_centavos: p.bonusAjudaCentavos, bonus_extra_centavos: p.bonusExtraCentavos, total_centavos: p.totalCentavos, status: antes?.status === "pago" ? "pago" : "em_aberto" },
+    { criador_id: criador, mes, views: p.views, faltas: p.faltas, bruto_centavos: p.brutoCentavos, constancia_centavos: p.constanciaCentavos, bonus_meta_centavos: p.bonusMetaCentavos, bonus_ajuda_centavos: p.bonusAjudaCentavos, bonus_extra_centavos: p.bonusExtraCentavos, total_centavos: p.totalCentavos, status: jaPago > 0 && jaPago >= p.totalCentavos ? "pago" : "em_aberto" },
     { onConflict: "criador_id,mes" },
   );
-  const { data: quem } = await sb.from("perfis").select("recebe").eq("id", criador).maybeSingle();
-  const aviso = quem?.recebe === false ? "" : await gerarParcelasDoMes(supabaseAdmin(), criador, mes, p.brutoCentavos, p.totalCentavos - p.brutoCentavos, perfil.id);
   await notificar(criador, { tipo: "pagamento", titulo: `${nomeMes(mes).split(" ")[0]} fechado`, texto: `Você recebe ${formatarReais(p.totalCentavos)}.`, link: "/pagamentos", chave: `fechado:${mes}:${p.totalCentavos}` }).catch(() => undefined);
-  voltar(criador, `Mês fechado. As parcelas aparecem em Painel do gestor → Pagamentos.${aviso}`);
+  voltar(criador, "Mês fechado. O valor aparece em Pagamentos como A pagar.");
 }
 
 export async function marcarPago(f: FormData) {
   const { sb } = await gestor();
   const criador = texto(f, "criador");
-  const { data: pg } = await sb.from("pagamentos").update({ status: "pago", pago_em: new Date().toISOString() }).eq("id", texto(f, "pagamento")).select("mes, total_centavos").maybeSingle();
-  if (pg) await notificar(criador, { tipo: "pagamento", titulo: "Pagamento feito! 💸", texto: `${formatarReais(Number(pg.total_centavos))} de ${nomeMes(String(pg.mes)).split(" ")[0].toLowerCase()}.`, link: "/pagamentos", chave: `pago:${texto(f, "pagamento")}` }).catch(() => undefined);
+  const { data: atual } = await sb.from("pagamentos").select("mes, total_centavos, pago_centavos").eq("id", texto(f, "pagamento")).maybeSingle();
+  if (!atual) voltar(criador, "Pagamento não encontrado.");
+  const falta = Number(atual!.total_centavos) - Number(atual!.pago_centavos ?? 0);
+  await sb.from("pagamentos").update({ status: "pago", pago_em: new Date().toISOString(), pago_centavos: Number(atual!.total_centavos) }).eq("id", texto(f, "pagamento"));
+  await notificar(criador, { tipo: "pagamento", titulo: "Pagamento feito! 💸", texto: `${formatarReais(falta)} de ${nomeMes(String(atual!.mes)).split(" ")[0].toLowerCase()}.`, link: "/pagamentos", chave: `pago:${texto(f, "pagamento")}` }).catch(() => undefined);
   voltar(criador, "Pagamento marcado como pago.");
+}
+
+/** Pagou só uma parte: guarda quanto foi pago e o resto fica para o mês seguinte. */
+export async function pagarParte(f: FormData) {
+  const { sb } = await gestor();
+  const criador = texto(f, "criador");
+  const id = texto(f, "pagamento");
+  const bruto = texto(f, "valor").replace(/[^\d,.]/g, "");
+  const valor = Math.round((bruto.includes(",") ? Number(bruto.replace(/\./g, "").replace(",", ".")) : Number(bruto)) * 100) || 0;
+  const { data: atual } = await sb.from("pagamentos").select("mes, total_centavos, pago_centavos").eq("id", id).maybeSingle();
+  if (!atual) voltar(criador, "Pagamento não encontrado.");
+  const total = Number(atual!.total_centavos);
+  const jaPago = Number(atual!.pago_centavos ?? 0);
+  const falta = total - jaPago;
+  if (valor <= 0) voltar(criador, "Digite o valor que você pagou.");
+  if (valor > falta) voltar(criador, `Esse valor passa do que falta pagar (${formatarReais(falta)}).`);
+  const agora = new Date();
+  const proximo = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() + 1, 1)).toISOString().slice(0, 7);
+  const quitou = valor === falta;
+  await sb.from("pagamentos").update(quitou
+    ? { status: "pago", pago_em: agora.toISOString(), pago_centavos: total, resto_para: null }
+    : { pago_centavos: jaPago + valor, resto_para: proximo }).eq("id", id);
+  const resto = falta - valor;
+  await notificar(criador, { tipo: "pagamento", titulo: `Pagamento recebido: ${formatarReais(valor)} 💸`, texto: quitou ? `${nomeMes(String(atual!.mes)).split(" ")[0]} quitado.` : `Resto (${formatarReais(resto)}) em ${nomeMes(proximo).split(" ")[0].toLowerCase()}.`, link: "/pagamentos", chave: `parte:${id}:${jaPago + valor}` }).catch(() => undefined);
+  voltar(criador, quitou ? "Pagamento completo: mês quitado." : `Pago ${formatarReais(valor)}. O resto (${formatarReais(resto)}) fica para ${nomeMes(proximo).toLowerCase()}.`);
 }
 
 export async function coletarAgora() {

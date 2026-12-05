@@ -9,14 +9,12 @@ import { LogoPlataforma, NOME_PLATAFORMA } from "@/components/Icone";
 import { REDES } from "@/lib/coleta/redes";
 import { PLATAFORMAS, resumoDoMes, topVideos, usuarioAtual, viewsPorDia } from "@/lib/dados";
 import { DetalhePagamento, type PagamentoFechado } from "@/components/DetalhePagamento";
-import { TabelaParcelas } from "@/components/Parcelas";
-import { financeiroDe } from "@/lib/financeiro";
 import { DIAS_NOMES, hojeBrasil, mesAnterior, mesDe, nomeMes, quandoFoi } from "@/lib/datas";
 import { MAPAS } from "@/lib/ia/mapas";
 import { ultimosVideos } from "@/lib/seo-canal";
 import { capasDoCriador } from "@/lib/coleta/capas";
 import { formatarNumero, formatarReais } from "@/lib/pagamento";
-import { fecharMes, lancarViews, registrarDia, salvarAgenda, salvarMapasDia, salvarMeta, salvarRecebe, renomearCriador, zerarRede, desligarCriador, reativarCriador } from "../../acoes";
+import { fecharMes, lancarViews, marcarPago, pagarParte, registrarDia, salvarAgenda, salvarMapasDia, salvarMeta, salvarRecebe, renomearCriador, zerarRede, desligarCriador, reativarCriador } from "../../acoes";
 import { AbasGestor, Retorno } from "../../comum";
 
 export const maxDuration = 60;
@@ -51,7 +49,6 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
   const capas = await capasDoCriador(id, virais).catch(() => ({} as Record<string, string>));
   const dias = new Set((agenda ?? []).map((a) => a.dia_semana as number));
   const fechados = new Set((pags ?? []).map((p) => p.mes as string));
-  const finCr = (await financeiroDe(sb, [id]).catch(() => null))?.get(id) ?? null;
   // "Informações" de cada mês fechado: views por rede e meta do mês
   const mesesFechados = [...fechados].slice(0, 6);
   const [porDiaMeses, { data: metasMeses }] = await Promise.all([
@@ -242,17 +239,7 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
       </Grupo>
 
       <section id="pagamentos" className="card flex flex-col gap-4">
-        <TituloCard icone="wallet" direita={<Link href={`/gestor/pagamentos#c-${id}`} style={{ color: "var(--accent-text)", fontSize: 14 }}>Registrar pagamento →</Link>}>Pagamentos</TituloCard>
-        {finCr && !finCr.semTabela && (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap gap-4" style={{ fontSize: 14 }}>
-              <span>A pagar agora: <b className="num" style={{ fontSize: 18, color: finCr.resumo.aPagarAgoraCentavos ? "var(--ouro-texto)" : "var(--muted)" }}>{formatarReais(finCr.resumo.aPagarAgoraCentavos)}</b></span>
-              <span>Saldo a receber: <b>{formatarReais(finCr.resumo.saldoCentavos)}</b></span>
-              <span>Já pago: <b style={{ color: "var(--ok)" }}>{formatarReais(finCr.resumo.totalRecebidoCentavos)}</b></span>
-            </div>
-            <details><summary style={{ cursor: "pointer", color: "var(--accent-text)", fontSize: 13, width: "fit-content" }}>Ver parcelas</summary><div style={{ marginTop: 8 }}><TabelaParcelas parcelas={finCr.parcelas} /></div></details>
-          </div>
-        )}
+        <TituloCard icone="wallet">Pagamentos</TituloCard>
         <div className="flex flex-wrap gap-2">
           {[mesAnterior(mes), mes].map((m) => (
             <form key={m} action={fecharMes}>
@@ -263,7 +250,7 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
         </div>
         <div className="overflow-x-auto">
           <table className="table" style={{ minWidth: 560 }}>
-            <thead><tr>{["MÊS TRABALHADO", "VIEWS", "FALTAS", "VIEWS (BASE)", "BÔNUS", "TOTAL", ""].map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
+            <thead><tr>{["MÊS", "VIEWS", "FALTAS", "TOTAL", "STATUS", "", ""].map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
             <tbody>
               {(pags ?? []).map((p) => (
                 <Fragment key={p.id}>
@@ -271,9 +258,27 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
                   <td style={{ color: "var(--strong)", fontWeight: 600 }}>{nomeMes(p.mes)}</td>
                   <td>{formatarNumero(Number(p.views))}</td>
                   <td>{p.faltas}</td>
-                  <td>{formatarReais(Number(p.bruto_centavos))}</td>
-                  <td>{formatarReais(Number(p.total_centavos) - Number(p.bruto_centavos))}</td>
                   <td style={{ color: "var(--strong)", fontWeight: 600 }}>{formatarReais(Number(p.total_centavos))}</td>
+                  <td>{p.status === "pago" ? <span className="pill-ok">Pago</span> : Number(p.pago_centavos ?? 0) > 0 ? (
+                    <span className="flex flex-col gap-1" style={{ fontSize: 12 }}>
+                      <span className="pill-warn" style={{ width: "fit-content" }}>Pago em parte</span>
+                      <span style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>pago {formatarReais(Number(p.pago_centavos))} · resta <b style={{ color: "var(--strong)" }}>{formatarReais(Number(p.total_centavos) - Number(p.pago_centavos))}</b>{p.resto_para ? ` em ${nomeMes(String(p.resto_para)).split(" ")[0].toLowerCase()}` : ""}</span>
+                    </span>
+                  ) : <span className="pill-warn">A pagar</span>}</td>
+                  <td>{p.status !== "pago" && (
+                    <div className="flex flex-wrap items-start gap-2">
+                      <form action={marcarPago}><input type="hidden" name="criador" value={id} /><input type="hidden" name="pagamento" value={p.id} /><button className="btn-gold" type="submit" style={{ minHeight: 36, whiteSpace: "nowrap" }}>{Number(p.pago_centavos ?? 0) > 0 ? "Pagar o resto" : "Marcar como pago"}</button></form>
+                      <details>
+                        <summary className="btn-line" style={{ minHeight: 36, listStyle: "none", cursor: "pointer", whiteSpace: "nowrap" }}>Pagar uma parte</summary>
+                        <form action={pagarParte} className="flex flex-col gap-2" style={{ marginTop: 8, minWidth: 220 }}>
+                          <input type="hidden" name="criador" value={id} /><input type="hidden" name="pagamento" value={p.id} />
+                          <input className="input" name="valor" inputMode="decimal" placeholder="Valor pago (R$)" aria-label="Valor pago agora" required style={{ minHeight: 38 }} />
+                          <button className="btn-gold" type="submit" style={{ minHeight: 36 }}>Confirmar</button>
+                          <span style={{ fontSize: 12, color: "var(--muted)" }}>O que sobrar fica para o mês que vem.</span>
+                        </form>
+                      </details>
+                    </div>
+                  )}</td>
                   <td>{redesDoMes[p.mes] && <a href={`#info-${p.mes}`} className="btn-line" style={{ minHeight: 36, fontSize: 13, whiteSpace: "nowrap" }}>ⓘ Informações</a>}</td>
                 </tr>
                 {redesDoMes[p.mes] && (
