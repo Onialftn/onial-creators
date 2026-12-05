@@ -25,7 +25,7 @@ export default async function ConfigGestor({ searchParams }: { searchParams: Pro
   if (perfil.papel !== "gestor") redirect("/");
   const { ok, erro } = await searchParams;
   const [{ data: criadores }, { data: usoIa }, { data: refs }, { data: libs }] = await Promise.all([
-    sb.from("perfis").select("id, nome").eq("papel", "criador").order("nome"),
+    sb.from("perfis").select("id, nome").eq("papel", "criador").is("desligado_em", null).order("nome"),
     sb.from("uso_ia").select("criador_id, tipo, custo_usd").gte("criado_em", inicioDoMes()).limit(5000),
     sb.from("canais_referencia").select("id, mapa, tema, nome, canal_id").order("criado_em"),
     sb.from("liberacoes").select("criador_id, rede, usuario, liberado, pedido_em").order("liberado").order("pedido_em", { ascending: false }),

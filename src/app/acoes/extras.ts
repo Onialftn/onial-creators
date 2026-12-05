@@ -42,7 +42,7 @@ export async function criarExtra(f: FormData) {
   const admin = supabaseAdmin();
   const pix = f.get("pix") === "1";
   const { data: novo } = await admin.from("extras").insert({ titulo, descricao, regras, valor_centavos: valor, prazo, ...(pix ? { pix: true } : {}) }).select("id").single();
-  const { data: criadores } = await admin.from("perfis").select("id").eq("papel", "criador");
+  const { data: criadores } = await admin.from("perfis").select("id").eq("papel", "criador").is("desligado_em", null);
   await Promise.all((criadores ?? []).map((c) => notificar(c.id, { tipo: "pagamento", titulo: `Extra${pix ? " no Pix" : ""}: +${formatarReais(valor)} 💰`, texto: `${titulo} · ${prazo === hojeBrasil() ? "hoje" : diaBr(prazo)}, 08h–22h`, link: "/dias#extras", chave: `extra:novo:${novo?.id}` }, admin).catch(() => undefined)));
   irPara(`/gestor/extras?ok=${encodeURIComponent("Extra criado! A equipe foi avisada.")}`);
 }

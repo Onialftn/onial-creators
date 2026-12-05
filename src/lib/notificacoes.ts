@@ -66,7 +66,7 @@ export async function gerarNotificacoes() {
   const sb = admin as unknown as Parameters<typeof resumoDoMes>[0];
   const hoje = hojeBrasil();
   const mes = mesDe(hoje);
-  const { data: criadores } = await admin.from("perfis").select("id, nome").eq("papel", "criador");
+  const { data: criadores } = await admin.from("perfis").select("id, nome").eq("papel", "criador").is("desligado_em", null);
   const ranking = await rankingDoMes(sb, mes);
   const { data: mapasHoje } = await admin.from("mapa_dia").select("criador_id, mapa").eq("dia_semana", diaDaSemana(hoje));
   let n = 0;

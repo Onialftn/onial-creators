@@ -17,7 +17,9 @@ const rapidaDaConta = (contaId: string) =>
  */
 export async function buscarVideosNovos(criadores: string[] | "todos") {
   const admin = supabaseAdmin();
+  const { data: fora } = await admin.from("perfis").select("id").not("desligado_em", "is", null);
   let q = admin.from("contas_plataforma").select("id").is("erro", null);
+  if (fora?.length) q = q.not("criador_id", "in", `(${fora.map((p) => p.id).join(",")})`);
   if (criadores !== "todos") q = q.in("criador_id", criadores);
   const { data: contas } = await q;
   const r = await Promise.all((contas ?? []).map((c) => rapidaDaConta(c.id as string).catch(() => ({ em: 0, novos: 0 }))));

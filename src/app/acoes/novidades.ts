@@ -30,7 +30,7 @@ export async function publicarNovidade(f: FormData) {
   const admin = supabaseAdmin();
   const { data: n } = await admin.from("novidades").insert({ titulo, texto, mapa }).select("id, mapa, titulo").single();
   if (!n) irPara("/novidades?erro=" + encodeURIComponent("Não consegui publicar. Tente de novo."));
-  const { data: todos } = await admin.from("perfis").select("id");
+  const { data: todos } = await admin.from("perfis").select("id").is("desligado_em", null);
   await avisarNovidade(n, (todos ?? []).map((p) => p.id as string));
   irPara("/novidades?ok=" + encodeURIComponent("Novidade publicada e enviada para a equipe."));
 }

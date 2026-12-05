@@ -77,6 +77,35 @@ export async function salvarRecebe(f: FormData) {
   voltar(criador, propria ? "Marcada como conta da Onial: fica fora dos totais a pagar." : "Conta volta a receber pagamento.");
 }
 
+/**
+ * Tirar da equipe: perde o acesso e some do ranking, das listas e dos avisos. Nada é apagado.
+ * Meses a partir da data de saída não são fechados (não contam); o que já foi fechado continua a receber.
+ */
+export async function desligarCriador(f: FormData) {
+  const { perfil } = await gestor();
+  const criador = texto(f, "criador");
+  const desde = texto(f, "desde");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) voltar(criador, "Escolha a data de saída.");
+  if (texto(f, "confirma").toUpperCase() !== "SAIR") voltar(criador, "Para tirar da equipe, digite SAIR no campo.");
+  const admin = supabaseAdmin();
+  await admin.from("perfis").update({ desligado_em: desde }).eq("id", criador).eq("papel", "criador");
+  await admin.auth.admin.updateUserById(criador, { ban_duration: "876000h" }).catch(() => undefined);
+  await admin.from("push_inscricoes").delete().eq("criador_id", criador).then(() => undefined, () => undefined);
+  await admin.from("historico_financeiro").insert({ criador_id: criador, acao: "Saiu da equipe", detalhe: `Fora da equipe desde ${desde.split("-").reverse().join("/")}. Meses a partir dessa data não contam.`, feito_por: perfil.id }).then(() => undefined, () => undefined);
+  revalidatePath("/", "layout");
+  redirect(`/gestor/criador/${criador}?ok=${encodeURIComponent("Tirado da equipe. Ele não entra mais no site; o que falta pagar continua em Pagamentos.")}`);
+}
+
+export async function reativarCriador(f: FormData) {
+  const { perfil } = await gestor();
+  const criador = texto(f, "criador");
+  const admin = supabaseAdmin();
+  await admin.from("perfis").update({ desligado_em: null }).eq("id", criador);
+  await admin.auth.admin.updateUserById(criador, { ban_duration: "none" }).catch(() => undefined);
+  await admin.from("historico_financeiro").insert({ criador_id: criador, acao: "Voltou para a equipe", detalhe: "Acesso liberado de novo.", feito_por: perfil.id }).then(() => undefined, () => undefined);
+  voltar(criador, "Voltou para a equipe. Ele já pode entrar no site de novo.");
+}
+
 export async function salvarMeta(f: FormData) {
   const { sb } = await gestor();
   const criador = texto(f, "criador");
@@ -136,6 +165,8 @@ export async function fecharMes(f: FormData) {
   const { sb, perfil } = await gestor();
   const criador = texto(f, "criador");
   const mes = texto(f, "mes");
+  const { data: saida } = await sb.from("perfis").select("desligado_em").eq("id", criador).maybeSingle();
+  if (saida?.desligado_em && mes >= String(saida.desligado_em).slice(0, 7)) voltar(criador, `Ele saiu da equipe em ${String(saida.desligado_em).split("-").reverse().join("/")}: esse mês não conta.`);
   const r = await resumoDoMes(sb, criador, mes);
   const p = r.pagamento;
   // o status do mês fica só como registro: quem diz o que foi pago são as parcelas e os pagamentos registrados

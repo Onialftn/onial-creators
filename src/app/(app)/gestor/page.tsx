@@ -24,7 +24,7 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
   const hoje = hojeBrasil();
   const mes = mesDe(hoje);
 
-  const { data: criadores } = await sb.from("perfis").select("id, nome, foto_url, recebe").eq("papel", "criador").order("nome");
+  const { data: criadores } = await sb.from("perfis").select("id, nome, foto_url, recebe").eq("papel", "criador").is("desligado_em", null).order("nome");
   const lista = criadores ?? [];
   const antes = mesAnterior(mes);
   const [resumos, diasCriadores, diasAntes, { data: contas }, { data: mapas }, fin, { data: usoIa }, ultima, { data: libs }, { count: extrasEsperando }, { data: gravacoesMes }, { data: extrasMes }] = await Promise.all([

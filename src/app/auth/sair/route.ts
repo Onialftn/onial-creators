@@ -6,3 +6,10 @@ export async function POST(request: NextRequest) {
   await sb.auth.signOut();
   return NextResponse.redirect(new URL("/login", request.url), { status: 303 });
 }
+
+/** Criador tirado da equipe: sai da conta e volta para o login. */
+export async function GET(request: NextRequest) {
+  const sb = await supabaseServidor();
+  await sb.auth.signOut();
+  return NextResponse.redirect(new URL("/login", request.url), { status: 303 });
+}

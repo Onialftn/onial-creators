@@ -38,7 +38,7 @@ export async function pedirAjuda(d: { dia: string; hora: string; duracao: number
   const admin = supabaseAdmin();
   const { data: novo, error } = await admin.from("pedidos_ajuda").insert({ criador_id: perfil.id, dia: d.dia, hora: d.hora, duracao_min: Number(d.duracao), vagas, mapa: d.mapa, descricao, referencia: ref?.url.slice(0, 500) ?? "" }).select("id").single();
   if (error || !novo) return { erro: "Não consegui salvar o pedido. Tente de novo." };
-  const { data: equipe } = await admin.from("perfis").select("id").neq("id", perfil.id);
+  const { data: equipe } = await admin.from("perfis").select("id").neq("id", perfil.id).is("desligado_em", null);
   await Promise.all((equipe ?? []).map((e) => notificar(e.id, {
     tipo: "ajuda", titulo: `${primeiro(perfil.nome)} pediu ajuda 🎬`,
     texto: `${diaBr(d.dia)}, ${d.hora.slice(0, 5)} · +${formatarReais(BONUS_AJUDA_CENTAVOS)}`,

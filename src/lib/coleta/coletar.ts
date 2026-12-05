@@ -202,7 +202,11 @@ export async function coletarConta(contaId: string, completo = false) {
 /** Coleta todas as contas conectadas (uma de cada vez). */
 export async function coletarTodas(completo = false) {
   const admin = supabaseAdmin();
-  const { data: contas } = await admin.from("contas_plataforma").select("id, criador_id");
+  // quem saiu da equipe não tem mais as views buscadas
+  const { data: fora } = await admin.from("perfis").select("id").not("desligado_em", "is", null);
+  const saiu = new Set((fora ?? []).map((p) => p.id as string));
+  const { data: todasContas } = await admin.from("contas_plataforma").select("id, criador_id");
+  const contas = (todasContas ?? []).filter((c) => !saiu.has(c.criador_id as string));
   const resultado: { conta: string; ok: boolean; detalhe: string }[] = [];
   for (const c of contas ?? []) {
     try {

@@ -16,7 +16,7 @@ import { MAPAS } from "@/lib/ia/mapas";
 import { ultimosVideos } from "@/lib/seo-canal";
 import { capasDoCriador } from "@/lib/coleta/capas";
 import { formatarNumero, formatarReais } from "@/lib/pagamento";
-import { fecharMes, lancarViews, registrarDia, salvarAgenda, salvarMapasDia, salvarMeta, salvarRecebe, renomearCriador, zerarRede } from "../../acoes";
+import { fecharMes, lancarViews, registrarDia, salvarAgenda, salvarMapasDia, salvarMeta, salvarRecebe, renomearCriador, zerarRede, desligarCriador, reativarCriador } from "../../acoes";
 import { AbasGestor, Retorno } from "../../comum";
 
 export const maxDuration = 60;
@@ -35,7 +35,7 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
   if (perfil.papel !== "gestor") redirect("/");
   const { id } = await params;
   const { ok, erro } = await searchParams;
-  const { data: cr } = await sb.from("perfis").select("id, nome, foto_url, canal_youtube, recebe").eq("id", id).eq("papel", "criador").maybeSingle();
+  const { data: cr } = await sb.from("perfis").select("id, nome, foto_url, canal_youtube, recebe, desligado_em").eq("id", id).eq("papel", "criador").maybeSingle();
   if (!cr) notFound();
 
   const hoje = hojeBrasil();
@@ -82,6 +82,27 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
         {cr.recebe === false ? <span className="pill-tint">Conta da Onial · não entra no total a pagar</span> : <span>Recebe pagamento normalmente.</span>}
         <button type="submit" style={{ textDecoration: "underline", color: "var(--text2)" }}>{cr.recebe === false ? "Voltar a pagar esta conta" : "Marcar como conta da Onial (não recebe)"}</button>
       </form>
+      {cr.desligado_em ? (
+        <form action={reativarCriador} className="flex flex-wrap items-center gap-3" style={{ padding: "10px 14px", borderRadius: 10, background: "var(--warn-bg)", border: "1px solid var(--warn-line)", fontSize: 14 }}>
+          <input type="hidden" name="criador" value={id} />
+          <b style={{ color: "var(--warn)" }}>Fora da equipe desde {String(cr.desligado_em).split("-").reverse().join("/")}</b>
+          <span style={{ color: "var(--text2)" }}>Não entra no site e não aparece no ranking. O que falta pagar continua em Pagamentos.</span>
+          <button type="submit" style={{ marginLeft: "auto", textDecoration: "underline", color: "var(--text2)" }}>Trazer de volta</button>
+        </form>
+      ) : (
+        <details style={{ fontSize: 13 }}>
+          <summary style={{ cursor: "pointer", color: "var(--muted)", width: "fit-content" }}>Tirar da equipe</summary>
+          <form action={desligarCriador} className="flex flex-col gap-2" style={{ marginTop: 8, maxWidth: 520 }}>
+            <input type="hidden" name="criador" value={id} />
+            <span style={{ color: "var(--muted)" }}>Ele perde o acesso ao site e some do ranking, das listas e dos avisos. Nada é apagado. Os meses a partir da data de saída não contam; o que já foi fechado (ex.: novembro) continua para pagar.</span>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1"><span className="label">FORA DA EQUIPE DESDE</span><input className="input" type="date" name="desde" defaultValue={`${mes}-01`} required style={{ minHeight: 38 }} /></label>
+              <input className="input" name="confirma" placeholder="Digite SAIR" aria-label="Digite SAIR para confirmar" required style={{ minHeight: 38, maxWidth: 140 }} />
+              <button className="btn-line" type="submit" style={{ minHeight: 38, color: "var(--warn)" }}>Tirar da equipe</button>
+            </div>
+          </form>
+        </details>
+      )}
       <AbasGestor ativa="criador" />
       <Retorno ok={ok} erro={erro} />
 

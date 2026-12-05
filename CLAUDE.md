@@ -31,6 +31,8 @@ Todo o texto do site é em português do Brasil.
 
 ## Perfis e privacidade
 
+- Tirar da equipe (pedido do gestor): `perfis.desligado_em` (migração 0028). Nada é apagado: o criador perde o acesso (conta bloqueada e `usuarioAtual` manda para /auth/sair), some das listas, ranking (a partir do mês da saída), avisos e coleta. Meses a partir da saída não podem ser fechados; o que já foi fechado continua em /gestor/pagamentos até ser pago. Parcelas usam `on delete restrict`: ninguém com saldo a receber pode ser apagado do banco.
+
 - `criador`: vê só os próprios valores em dinheiro, metas, dias de postagem e pagamentos.
 - `gestor`: vê e edita tudo.
 - O ranking mostra só views. Um criador nunca pode ler o dinheiro de outro: bloqueie no banco (RLS), não só na tela.

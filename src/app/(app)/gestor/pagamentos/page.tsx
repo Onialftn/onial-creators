@@ -21,7 +21,7 @@ export default async function PagamentosGestor({ searchParams }: { searchParams:
   const mes = mesDe(hojeBrasil());
   const proximos = [1, 2, 3].map((n) => somarMeses(mes, n));
 
-  const { data: criadores } = await sb.from("perfis").select("id, nome, foto_url, recebe").eq("papel", "criador").order("nome");
+  const { data: criadores } = await sb.from("perfis").select("id, nome, foto_url, recebe, desligado_em").eq("papel", "criador").order("nome");
   const lista = (criadores ?? []).filter((c) => c.recebe !== false);
   const cfg = await lerConfig(sb);
   const [fin, { data: historico }] = await Promise.all([
@@ -29,6 +29,8 @@ export default async function PagamentosGestor({ searchParams }: { searchParams:
     sb.from("historico_financeiro").select("id, criador_id, acao, detalhe, valor_centavos, em").order("em", { ascending: false }).limit(60),
   ]);
   const semTabela = [...fin.values()].some((f) => f.semTabela);
+  // quem saiu da equipe só aparece enquanto ainda tem algo a receber
+  const visiveis = lista.filter((c) => !c.desligado_em || (fin.get(c.id)?.resumo.saldoCentavos ?? 0) > 0);
   const todas = [...fin.values()].flatMap((f) => f.parcelas);
   const aPagar = [...fin.values()].reduce((a, f) => a + f.resumo.aPagarAgoraCentavos, 0);
   const saldo = [...fin.values()].reduce((a, f) => a + f.resumo.saldoCentavos, 0);
@@ -85,15 +87,15 @@ export default async function PagamentosGestor({ searchParams }: { searchParams:
 
       <section className="card flex flex-col gap-3">
         <TituloCard icone="wallet">Por criador</TituloCard>
-        {lista.length === 0 && <p style={{ margin: 0, color: "var(--muted)" }}>Nenhum criador que recebe.</p>}
-        {lista.map((cr) => {
+        {visiveis.length === 0 && <p style={{ margin: 0, color: "var(--muted)" }}>Nenhum criador que recebe.</p>}
+        {visiveis.map((cr) => {
           const f = fin.get(cr.id)!;
           const meses = [...new Set(f.parcelas.filter((p) => p.restanteCentavos > 0 || p.mesPagamento >= mes).map((p) => p.mesPagamento))].sort();
           return (
             <article key={cr.id} id={`c-${cr.id}`} className="tile flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <Avatar foto={cr.foto_url} nome={cr.nome} tamanho={36} />
-                <Link href={`/gestor/criador/${cr.id}#pagamentos`} className="flex-1" style={{ color: "var(--strong)", fontWeight: 700, minWidth: 120 }}>{cr.nome}</Link>
+                <Link href={`/gestor/criador/${cr.id}#pagamentos`} className="flex-1" style={{ color: "var(--strong)", fontWeight: 700, minWidth: 120 }}>{cr.nome}{cr.desligado_em && <span className="pill-tint" style={{ marginLeft: 8, fontSize: 11, fontWeight: 600 }}>Fora da equipe desde {String(cr.desligado_em).split("-").reverse().join("/")}</span>}</Link>
                 <span style={{ fontSize: 13, color: "var(--muted)" }}>A pagar agora <b className="num" style={{ fontSize: 20, color: f.resumo.aPagarAgoraCentavos ? "var(--ouro-texto)" : "var(--muted)" }}>{formatarReais(f.resumo.aPagarAgoraCentavos)}</b></span>
                 <span style={{ fontSize: 13, color: "var(--muted)" }}>Saldo <b style={{ color: "var(--strong)" }}>{formatarReais(f.resumo.saldoCentavos)}</b></span>
               </div>

@@ -24,8 +24,10 @@ export const usuarioAtual = cache(async function usuarioAtual() {
     data: { user },
   } = await sb.auth.getUser();
   if (!user) redirect("/login");
-  const { data: perfil } = await sb.from("perfis").select("id, nome, papel, foto_url, canal_youtube").eq("id", user.id).single();
+  const { data: perfil } = await sb.from("perfis").select("id, nome, papel, foto_url, canal_youtube, desligado_em").eq("id", user.id).single();
   if (!perfil) redirect("/login");
+  // tirado da equipe: perde o acesso
+  if (perfil.papel === "criador" && perfil.desligado_em) redirect("/auth/sair");
   return { sb, user, perfil: perfil as Perfil };
 });
 
@@ -222,8 +224,11 @@ export async function rankingDoMes(sb: SB, mes: string): Promise<LinhaRanking[]>
     l.views += Number(r.views);
   }
   // criadores sem views ainda aparecem com zero
-  const { data: perfis } = await sb.from("perfis").select("id, nome, foto_url").eq("papel", "criador");
+  const { data: perfis } = await sb.from("perfis").select("id, nome, foto_url, desligado_em").eq("papel", "criador");
+  // quem saiu da equipe some do ranking a partir do mês em que saiu
+  for (const p of perfis ?? []) if (p.desligado_em && String(p.desligado_em).slice(0, 7) <= mes) mapa.delete(p.id);
   for (const p of perfis ?? []) {
+    if (p.desligado_em && String(p.desligado_em).slice(0, 7) <= mes) continue;
     if (!mapa.has(p.id)) mapa.set(p.id, { criadorId: p.id, nome: p.nome, foto: p.foto_url, views: 0, porPlataforma: { tiktok: 0, youtube: 0, instagram: 0 } });
   }
   return [...mapa.values()].sort((a, b) => b.views - a.views);
