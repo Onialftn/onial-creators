@@ -9,6 +9,7 @@ import { resolverCanal } from "@/lib/ideias";
 import { gerarNotificacoes, notificar } from "@/lib/notificacoes";
 import { formatarNumero, formatarReais } from "@/lib/pagamento";
 import { nomeMes } from "@/lib/datas";
+import { gerarParcelasDoMes } from "@/lib/financeiro-escrita";
 
 async function gestor() {
   const ctx = await usuarioAtual();
@@ -132,17 +133,21 @@ export async function lancarViews(f: FormData) {
 }
 
 export async function fecharMes(f: FormData) {
-  const { sb } = await gestor();
+  const { sb, perfil } = await gestor();
   const criador = texto(f, "criador");
   const mes = texto(f, "mes");
   const r = await resumoDoMes(sb, criador, mes);
   const p = r.pagamento;
+  // o status do mês fica só como registro: quem diz o que foi pago são as parcelas e os pagamentos registrados
+  const { data: antes } = await sb.from("pagamentos").select("status").eq("criador_id", criador).eq("mes", mes).maybeSingle();
   await sb.from("pagamentos").upsert(
-    { criador_id: criador, mes, views: p.views, faltas: p.faltas, bruto_centavos: p.brutoCentavos, constancia_centavos: p.constanciaCentavos, bonus_meta_centavos: p.bonusMetaCentavos, bonus_ajuda_centavos: p.bonusAjudaCentavos, bonus_extra_centavos: p.bonusExtraCentavos, total_centavos: p.totalCentavos, status: "em_aberto" },
+    { criador_id: criador, mes, views: p.views, faltas: p.faltas, bruto_centavos: p.brutoCentavos, constancia_centavos: p.constanciaCentavos, bonus_meta_centavos: p.bonusMetaCentavos, bonus_ajuda_centavos: p.bonusAjudaCentavos, bonus_extra_centavos: p.bonusExtraCentavos, total_centavos: p.totalCentavos, status: antes?.status === "pago" ? "pago" : "em_aberto" },
     { onConflict: "criador_id,mes" },
   );
+  const { data: quem } = await sb.from("perfis").select("recebe").eq("id", criador).maybeSingle();
+  const aviso = quem?.recebe === false ? "" : await gerarParcelasDoMes(supabaseAdmin(), criador, mes, p.brutoCentavos, p.totalCentavos - p.brutoCentavos, perfil.id);
   await notificar(criador, { tipo: "pagamento", titulo: `${nomeMes(mes).split(" ")[0]} fechado`, texto: `Você recebe ${formatarReais(p.totalCentavos)}.`, link: "/pagamentos", chave: `fechado:${mes}:${p.totalCentavos}` }).catch(() => undefined);
-  voltar(criador, "Mês fechado. O valor aparece em Pagamentos como A pagar.");
+  voltar(criador, `Mês fechado. As parcelas aparecem em Painel do gestor → Pagamentos.${aviso}`);
 }
 
 export async function marcarPago(f: FormData) {

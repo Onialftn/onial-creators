@@ -6,6 +6,7 @@ import { GraficoEquipe } from "@/components/GraficoMes";
 import { Icone, LogoPlataforma, NOME_PLATAFORMA } from "@/components/Icone";
 import { REDES } from "@/lib/coleta/redes";
 import { resumoDoMes, usuarioAtual, viewsPorDia } from "@/lib/dados";
+import { financeiroDe } from "@/lib/financeiro";
 import { diasNoMes, hojeBrasil, mesAnterior, mesDe, nomeMes, primeiroDia, quandoFoi, ultimoDia } from "@/lib/datas";
 import { gastoPorDia } from "@/lib/gasto-dia";
 import { inicioDoMes } from "@/lib/ia/uso";
@@ -26,13 +27,13 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
   const { data: criadores } = await sb.from("perfis").select("id, nome, foto_url, recebe").eq("papel", "criador").order("nome");
   const lista = criadores ?? [];
   const antes = mesAnterior(mes);
-  const [resumos, diasCriadores, diasAntes, { data: contas }, { data: mapas }, { data: pags }, { data: usoIa }, ultima, { data: libs }, { count: extrasEsperando }, { data: gravacoesMes }, { data: extrasMes }] = await Promise.all([
+  const [resumos, diasCriadores, diasAntes, { data: contas }, { data: mapas }, fin, { data: usoIa }, ultima, { data: libs }, { count: extrasEsperando }, { data: gravacoesMes }, { data: extrasMes }] = await Promise.all([
     Promise.all(lista.map((cr) => resumoDoMes(sb, cr.id, mes))),
     Promise.all(lista.map((cr) => viewsPorDia(sb, cr.id, mes))),
     Promise.all(lista.map((cr) => viewsPorDia(sb, cr.id, antes))),
     sb.from("contas_plataforma").select("criador_id, plataforma, erro"),
     sb.from("mapa_dia").select("criador_id"),
-    sb.from("pagamentos").select("criador_id, mes, total_centavos").eq("status", "em_aberto"),
+    financeiroDe(sb, lista.filter((c) => c.recebe !== false).map((c) => c.id)),
     sb.from("uso_ia").select("custo_usd").gte("criado_em", inicioDoMes()).limit(5000),
     sb.from("contas_plataforma").select("ultima_coleta").not("ultima_coleta", "is", null).order("ultima_coleta", { ascending: false }).limit(1).maybeSingle(),
     sb.from("liberacoes").select("criador_id, rede, usuario").eq("liberado", false),
@@ -46,8 +47,9 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
   // contas da própria Onial não recebem: ficam fora dos totais a pagar (o gasto com ferramentas continua contando)
   const recebe = (id: string) => lista.find((c) => c.id === id)?.recebe !== false;
   const totalMes = resumos.reduce((a, r, i) => a + (recebe(lista[i].id) ? r.pagamento.totalCentavos : 0), 0);
-  const pagsReais = (pags ?? []).filter((p) => recebe(p.criador_id));
-  const aPagar = pagsReais.reduce((a, p) => a + Number(p.total_centavos), 0);
+  // parcelas que vencem até este mês e ainda não foram pagas (inclui atrasadas)
+  const pagsReais = [...fin].filter(([id, f]) => recebe(id) && f.resumo.aPagarAgoraCentavos > 0);
+  const aPagar = pagsReais.reduce((a, [, f]) => a + f.resumo.aPagarAgoraCentavos, 0);
   const custoIa = (usoIa ?? []).reduce((a, u) => a + Number(u.custo_usd), 0);
   const contaDe = (id: string, r: string) => (contas ?? []).find((c) => c.criador_id === id && c.plataforma === r);
 
@@ -102,9 +104,10 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
     const cr = lista.find((x) => x.id === l.criador_id);
     atencao.unshift({ texto: `Liberar o ${l.rede === "instagram" ? "Instagram" : "TikTok"} de ${cr?.nome.split(" ")[0] ?? "um criador"} (@${l.usuario})`, link: "/gestor/config#liberar", nivel: "warn" });
   }
-  for (const p of pagsReais) {
-    const cr = lista.find((x) => x.id === p.criador_id);
-    if (cr) atencao.push({ texto: `Pagar ${cr.nome.split(" ")[0]}: ${formatarReais(Number(p.total_centavos))} de ${nomeMes(String(p.mes)).toLowerCase()}`, link: `/gestor/criador/${cr.id}#pagamentos`, nivel: "warn" });
+  for (const [id, f] of pagsReais) {
+    const cr = lista.find((x) => x.id === id);
+    const atrasado = f.parcelas.some((p) => p.situacao === "atrasado");
+    if (cr) atencao.push({ texto: `Pagar ${cr.nome.split(" ")[0]}: ${formatarReais(f.resumo.aPagarAgoraCentavos)}${atrasado ? " (atrasado)" : ""}`, link: `/gestor/pagamentos#c-${cr.id}`, nivel: "warn" });
   }
 
   return (
@@ -151,7 +154,7 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
               </div>
             ))}
             <div className="flex justify-between gap-3" style={{ paddingTop: 8, borderTop: "1px solid var(--line)" }}>
-              <span style={{ color: "var(--muted)" }}>Meses fechados a pagar{pagsReais.length ? ` (${pagsReais.length})` : ""}</span>
+              <Link href="/gestor/pagamentos" style={{ color: "var(--muted)", textDecoration: "underline" }}>A pagar em {nomeMes(mes).split(" ")[0].toLowerCase()}{pagsReais.length ? ` (${pagsReais.length})` : ""}</Link>
               <span style={{ color: aPagar ? "var(--warn)" : "var(--muted)", fontWeight: 700 }}>{formatarReais(aPagar)}</span>
             </div>
             <div className="flex justify-between gap-3">
