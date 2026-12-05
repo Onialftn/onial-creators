@@ -32,7 +32,7 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
     Promise.all(lista.map((cr) => viewsPorDia(sb, cr.id, antes))),
     sb.from("contas_plataforma").select("criador_id, plataforma, erro"),
     sb.from("mapa_dia").select("criador_id"),
-    sb.from("pagamentos").select("criador_id, mes, total_centavos, pago_centavos").eq("status", "em_aberto"),
+    sb.from("pagamentos").select("criador_id, mes, total_centavos, pago_centavos, resto_para").eq("status", "em_aberto"),
     sb.from("uso_ia").select("custo_usd").gte("criado_em", inicioDoMes()).limit(5000),
     sb.from("contas_plataforma").select("ultima_coleta").not("ultima_coleta", "is", null).order("ultima_coleta", { ascending: false }).limit(1).maybeSingle(),
     sb.from("liberacoes").select("criador_id, rede, usuario").eq("liberado", false),
@@ -95,7 +95,7 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
     for (const rede of REDES) if (contaDe(cr.id, rede)?.erro) atencao.push({ texto: `${primeiro}: ${NOME_PLATAFORMA[rede]} com problema na coleta`, link: `/gestor/criador/${cr.id}`, nivel: "warn" });
     if (!r.meta) atencao.push({ texto: `${primeiro} está sem meta em ${nomeMes(mes).split(" ")[0].toLowerCase()}`, link: `/gestor/criador/${cr.id}#meta`, nivel: "warn" });
     if (!(mapas ?? []).some((m) => m.criador_id === cr.id)) atencao.push({ texto: `${primeiro} está sem mapa dos dias`, link: `/gestor/criador/${cr.id}#mapa`, nivel: "info" });
-    if (r.aRepor > 0) atencao.push({ texto: `${primeiro} tem ${r.aRepor} ${r.aRepor === 1 ? "falta" : "faltas"} que ainda dá para repor`, link: `/gestor/criador/${cr.id}#calendario`, nivel: "info" });
+    if (r.aRepor > 0 && cr.recebe !== false) atencao.push({ texto: `${primeiro} tem ${r.aRepor} ${r.aRepor === 1 ? "falta" : "faltas"} que ainda dá para repor`, link: `/gestor/criador/${cr.id}#calendario`, nivel: "info" });
     if (!REDES.some((rede) => contaDe(cr.id, rede))) atencao.push({ texto: `${primeiro} ainda não conectou nenhuma rede`, link: `/gestor/criador/${cr.id}`, nivel: "info" });
   });
   if (extrasEsperando) atencao.unshift({ texto: `${extrasEsperando} ${extrasEsperando === 1 ? "vídeo extra" : "vídeos extras"} para aprovar`, link: "/gestor/extras", nivel: "warn" });
@@ -106,6 +106,8 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
   // inclui quem já saiu da equipe mas ainda tem mês a receber
   const { data: todosNomes } = pagsReais.length ? await sb.from("perfis").select("id, nome").in("id", pagsReais.map((p) => p.criador_id)) : { data: [] };
   for (const p of pagsReais) {
+    // pago em parte: o aviso do resto só aparece no mês em que ele ficou para ser pago
+    if (p.resto_para && String(p.resto_para) > mes) continue;
     const cr = (todosNomes ?? []).find((x) => x.id === p.criador_id);
     if (cr) atencao.push({ texto: `Pagar ${cr.nome.split(" ")[0]}: ${formatarReais(falta(p))} de ${nomeMes(String(p.mes)).toLowerCase()}`, link: `/gestor/criador/${cr.id}#pagamentos`, nivel: "warn" });
   }

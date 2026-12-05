@@ -66,7 +66,7 @@ export async function gerarNotificacoes() {
   const sb = admin as unknown as Parameters<typeof resumoDoMes>[0];
   const hoje = hojeBrasil();
   const mes = mesDe(hoje);
-  const { data: criadores } = await admin.from("perfis").select("id, nome").eq("papel", "criador").is("desligado_em", null);
+  const { data: criadores } = await admin.from("perfis").select("id, nome, recebe").eq("papel", "criador").is("desligado_em", null);
   const ranking = await rankingDoMes(sb, mes);
   const { data: mapasHoje } = await admin.from("mapa_dia").select("criador_id, mapa").eq("dia_semana", diaDaSemana(hoje));
   let n = 0;
@@ -90,9 +90,11 @@ export async function gerarNotificacoes() {
         });
       }
       // 2. constância: dia para repor e faltas
-      if (r.aRepor > 0)
+      // a conta da própria Onial (não recebe) não ganha aviso de faltas
+      const contaOnial = criadores?.find((c) => c.id === id)?.recebe === false;
+      if (r.aRepor > 0 && !contaOnial)
         await avisar({ tipo: "constancia", titulo: `${r.aRepor} ${r.aRepor === 1 ? "falta" : "faltas"} para repor ⚠️`, texto: "Marque o dia da reposição (até 7 dias depois da falta) e mantenha o bônus.", link: "/dias", chave: `repor:${hoje}` });
-      if (r.faltas > 0)
+      if (r.faltas > 0 && !contaOnial)
         await avisar({ tipo: "constancia", titulo: r.faltas === 1 ? "1 falta no mês" : `${r.faltas} faltas no mês`, texto: r.faltas === 1 ? "Constância caiu para 5%." : "Constância do mês zerou.", link: "/dias", chave: `faltas:${mes}:${r.faltas}` });
 
       // 3. meta
