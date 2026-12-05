@@ -193,6 +193,17 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
 
       <Grupo>
       <section className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))" }}>
+        {r.metaBatida !== null ? (
+          <div id="meta" className="card flex flex-col gap-3">
+            <TituloCard icone="target">Meta progressiva de {nomeMes(mes).split(" ")[0]}</TituloCard>
+            <p style={{ margin: 0, fontSize: 14 }}>Automática para todos: começa em 200 mil e sobe de 200 em 200 mil a cada meta batida.</p>
+            <div className="flex flex-wrap gap-4" style={{ fontSize: 14 }}>
+              <span>Batida: <b style={{ color: r.metaBatida ? "var(--ok)" : "var(--muted)" }}>{r.metaBatida ? formatarNumero(r.metaBatida) : "nenhuma ainda"}</b></span>
+              <span>Próxima: <b>{formatarNumero(r.meta ?? 0)}</b></span>
+              <span>Bônus: <b style={{ color: "var(--ok)" }}>{formatarReais(r.pagamento.bonusMetaCentavos)}</b></span>
+            </div>
+          </div>
+        ) : (
         <form id="meta" action={salvarMeta} className="card flex flex-col gap-3">
           <TituloCard icone="target">Meta de {nomeMes(mes).split(" ")[0]}</TituloCard>
           <input type="hidden" name="criador" value={id} /><input type="hidden" name="mes" value={mes} />
@@ -200,6 +211,7 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
           {r.meta && <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>{Math.round((r.views / r.meta) * 100)}% feito · bônus de {formatarReais(Math.round(r.meta / 10))} se bater</p>}
           <button className="btn-gold" type="submit">Salvar meta</button>
         </form>
+        )}
         <form action={salvarAgenda} className="card flex flex-col gap-3">
           <TituloCard icone="cal">Dias de postagem</TituloCard>
           <input type="hidden" name="criador" value={id} />

@@ -209,6 +209,19 @@ export function calcularConstancia(dias: DiaPostagem[], hoje: string, mes: strin
 }
 
 /** Pagamento do mês. */
+/**
+ * Meta progressiva (regra do gestor de 05/12/2026, vale a partir de dezembro/2026, para todos):
+ * todo mês começa em 200 mil; a cada meta batida a próxima sobe 200 mil (200, 400, 600 mil...).
+ * O bônus é a maior meta batida ÷ 1.000 × R$ 1 (ex.: chegou a 800 mil → R$ 800).
+ */
+export const INICIO_META_PROGRESSIVA = "2026-12";
+export const PASSO_META = 200_000;
+export const metaEhProgressiva = (mes: string) => mes >= INICIO_META_PROGRESSIVA;
+export function metaProgressiva(views: number): { batida: number; proxima: number; nivel: number } {
+  const nivel = Math.floor(Math.max(0, views) / PASSO_META);
+  return { batida: nivel * PASSO_META, proxima: (nivel + 1) * PASSO_META, nivel };
+}
+
 export function calcularPagamento(views: number, meta: number | null, faltas: number, ajudas = 0, extrasCentavos = 0): ResultadoPagamento {
   const v = Math.max(0, Math.floor(views));
   const brutoCentavos = Math.round((v * CENTAVOS_POR_MIL_VIEWS) / 1000);

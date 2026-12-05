@@ -5,7 +5,7 @@ import { CapaVideo } from "@/components/CapaVideo";
 import { COR_PLATAFORMA, Icone, LogoPlataforma, NOME_PLATAFORMA } from "@/components/Icone";
 import { PLATAFORMAS, historicoDoAno, resumoDoMes, topVideos, ultimaColeta, usuarioAtual, type Plataforma } from "@/lib/dados";
 import { diasNoMes, hojeBrasil, mesAnterior, mesDe, nomeMes } from "@/lib/datas";
-import { formatarNumero, formatarReais } from "@/lib/pagamento";
+import { PASSO_META, formatarNumero, formatarReais } from "@/lib/pagamento";
 
 export default async function Metas({ searchParams }: { searchParams: Promise<{ ano?: string; todos?: string }> }) {
   const { sb, perfil } = await usuarioAtual();
@@ -23,7 +23,10 @@ export default async function Metas({ searchParams }: { searchParams: Promise<{ 
   ]);
   const diaHoje = Number(r.hoje.slice(8));
   const restam = Math.max(1, diasNoMes(mes) - diaHoje + 1);
-  const pct = r.meta ? Math.min(1, r.views / r.meta) : 0;
+  // meta progressiva: o anel mostra o caminho da última meta batida até a próxima
+  const base = r.metaBatida ?? 0;
+  const pct = r.meta ? Math.min(1, Math.max(0, (r.views - base) / Math.max(1, r.meta - base))) : 0;
+  const degraus = r.metaBatida !== null ? Array.from({ length: Math.max(4, (r.meta ?? 0) / PASSO_META + 1) }, (_, i) => (i + 1) * PASSO_META) : [];
   const porDia = r.meta ? Math.max(0, Math.ceil((r.meta - r.views) / restam)) : 0;
   const projecao = Math.round((r.views / Math.max(1, diaHoje)) * diasNoMes(mes));
   const C = 2 * Math.PI * 70;
@@ -44,12 +47,12 @@ export default async function Metas({ searchParams }: { searchParams: Promise<{ 
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <div className="num" style={{ fontSize: 40, color: "var(--strong)", lineHeight: 1 }}>{r.meta ? `${Math.round(pct * 100)}%` : "—"}</div>
-            <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>da meta</div>
+            <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>{r.metaBatida !== null ? "da próxima meta" : "da meta"}</div>
           </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-4" style={{ flexBasis: 300 }}>
           <div>
-            <div className="label">Meta de {nomeMes(mes).split(" ")[0]}</div>
+            <div className="label">{r.metaBatida !== null ? `Meta progressiva de ${nomeMes(mes).split(" ")[0]}${r.metaBatida ? ` · ${formatarNumero(r.metaBatida)} batida ✅` : ""}` : `Meta de ${nomeMes(mes).split(" ")[0]}`}</div>
             <div className="num" style={{ fontSize: 40, color: "var(--strong)", lineHeight: 1.1, marginTop: 4 }}>
               {formatarNumero(r.views)} <span style={{ fontSize: 22, color: "var(--muted)" }}>/ {r.meta ? formatarNumero(r.meta) : "sem meta"} views</span>
             </div>
@@ -59,11 +62,27 @@ export default async function Metas({ searchParams }: { searchParams: Promise<{ 
               ["Faltam", r.meta ? formatarNumero(Math.max(0, r.meta - r.views)) : "—", "var(--strong)"],
               ["Por dia até o fim do mês", r.meta ? formatarNumero(porDia) : "—", "var(--ouro-texto)"],
               ["Projeção no ritmo atual", formatarNumero(projecao), "var(--ok)"],
-              ["Bônus ao bater a meta", r.meta ? formatarReais(Math.round(r.meta / 10)) : "—", "var(--ok)"],
+              r.metaBatida !== null
+                ? ["Bônus garantido / na próxima", `${formatarReais(r.pagamento.bonusMetaCentavos)} → ${formatarReais(Math.round((r.meta ?? 0) / 10))}`, "var(--ok)"]
+                : ["Bônus ao bater a meta", r.meta ? formatarReais(Math.round(r.meta / 10)) : "—", "var(--ok)"],
             ].map(([l, v, c]) => (
               <div key={l} className="tile"><div style={{ fontSize: 12, color: "var(--muted)" }}>{l}</div><div className="num" style={{ fontSize: 24, color: c, marginTop: 2 }}>{v}</div></div>
             ))}
           </div>
+          {degraus.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" aria-label="Degraus da meta progressiva">
+              {degraus.map((d) => {
+                const feito = r.views >= d;
+                const atual = d === r.meta;
+                return (
+                  <span key={d} className="num" style={{ padding: "4px 10px", borderRadius: 999, fontSize: 14, border: `1px solid ${feito ? "var(--ok)" : atual ? "var(--ouro)" : "var(--line)"}`, background: feito ? "color-mix(in srgb, var(--ok) 14%, transparent)" : "transparent", color: feito ? "var(--ok)" : atual ? "var(--ouro-texto)" : "var(--muted)" }}>
+                    {feito ? "✓ " : atual ? "🎯 " : ""}{d / 1000} mil · {formatarReais(Math.round(d / 10))}
+                  </span>
+                );
+              })}
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>A cada meta batida, a próxima sobe 200 mil. Vale a maior batida.</span>
+            </div>
+          )}
         </div>
       </section>
 

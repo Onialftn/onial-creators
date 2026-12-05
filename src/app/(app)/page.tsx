@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AvisoAtualizacao, Cabecalho, MetaCompacta, RankingTop3, SemanaBolinhas } from "@/components/Blocos";
+import { Confetes } from "@/components/Confetes";
 import { GraficoMes, type LinhaConta } from "@/components/GraficoMes";
 import { rankingDoMes, resumoDoMes, ultimaColeta, usuarioAtual, viewsPorDia } from "@/lib/dados";
 import { diasNoMes, hojeBrasil, mesAnterior, mesDe, nomeMes } from "@/lib/datas";
@@ -34,6 +35,7 @@ export default async function Dashboard() {
 
   return (
     <>
+      {!!r.metaBatida && <Confetes chave={`${perfil.id}:${r.mes}:${r.metaBatida}`} titulo={`Meta de ${formatarNumero(r.metaBatida)} batida!`} texto={`+${formatarReais(r.pagamento.bonusMetaCentavos)} de bônus garantido. Próxima meta: ${formatarNumero(r.meta ?? 0)} views.`} />}
       <Cabecalho titulo={`Olá, ${perfil.nome.split(" ")[0]}`} sub={`${nomeMes(mes)} · o mês fecha em ${restam} ${restam === 1 ? "dia" : "dias"}`} />
       <AvisoAtualizacao ultima={ultima} />
       <GraficoMes

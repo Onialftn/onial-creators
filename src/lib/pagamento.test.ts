@@ -11,6 +11,9 @@ import {
   inicioDaSemana,
   fimDaSemana,
   type DiaPostagem,
+  metaEhProgressiva,
+  metaProgressiva,
+  PASSO_META,
 } from "./pagamento";
 
 /** Outubro de 2026 com seg–sex agendados e todos postados. 1/10 é quinta. */
@@ -319,5 +322,29 @@ describe("reposição com data marcada", () => {
     let dias = mudar(outubroPerfeito(), "2026-10-08", 0);
     dias = mudar(dias, "2026-10-10", 1);
     expect(calcularConstancia(dias, FIM_DO_MES, "2026-10", []).faltas).toBe(0);
+  });
+});
+
+describe("meta progressiva (a partir de dez/2026)", () => {
+  it("começa em 200 mil e sobe de 200 em 200 mil", () => {
+    expect(metaProgressiva(0)).toEqual({ batida: 0, proxima: 200000, nivel: 0 });
+    expect(metaProgressiva(199999)).toEqual({ batida: 0, proxima: 200000, nivel: 0 });
+    expect(metaProgressiva(200000)).toEqual({ batida: 200000, proxima: 400000, nivel: 1 });
+    expect(metaProgressiva(650000)).toEqual({ batida: 600000, proxima: 800000, nivel: 3 });
+  });
+  it("vale de dezembro/2026 em diante", () => {
+    expect(metaEhProgressiva("2026-11")).toBe(false);
+    expect(metaEhProgressiva("2026-12")).toBe(true);
+    expect(metaEhProgressiva("2027-01")).toBe(true);
+  });
+  it("meta não batida: sem bônus", () => {
+    const m = metaProgressiva(150000);
+    expect(calcularPagamento(150000, m.batida || PASSO_META, 0).bonusMetaCentavos).toBe(0);
+  });
+  it("meta batida: bônus = maior meta batida ÷ 1.000 × R$ 1 (chegou a 800 mil → R$ 800)", () => {
+    const m = metaProgressiva(812345);
+    const p = calcularPagamento(812345, m.batida || PASSO_META, 0);
+    expect(p.bateuMeta).toBe(true);
+    expect(p.bonusMetaCentavos).toBe(80000);
   });
 });

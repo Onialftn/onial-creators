@@ -2,7 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { BONUS_META_CENTAVOS_POR_MIL, REPOSICAO_MARCADA_DESDE, aPartirDoInicio, calcularConstancia, calcularPagamento, prazoParaRepor, situacaoDasFaltas, sobraParaRepor, fimDaSemana as fimDaSemanaDe, inicioDaSemana as inicioDaSemanaDe, type DiaPostagem, type Reposicao, type SituacaoFalta } from "@/lib/pagamento";
+import { BONUS_META_CENTAVOS_POR_MIL, PASSO_META, REPOSICAO_MARCADA_DESDE, metaEhProgressiva, metaProgressiva, aPartirDoInicio, calcularConstancia, calcularPagamento, prazoParaRepor, situacaoDasFaltas, sobraParaRepor, fimDaSemana as fimDaSemanaDe, inicioDaSemana as inicioDaSemanaDe, type DiaPostagem, type Reposicao, type SituacaoFalta } from "@/lib/pagamento";
 import { postagensPorDia, type VideoPostado } from "@/lib/postagens";
 import { diaDaSemana, hojeBrasil, intervalo, mesDe, primeiroDia, ultimoDia } from "@/lib/datas";
 
@@ -55,7 +55,10 @@ export interface ResumoMes {
   hoje: string;
   views: number;
   viewsPorPlataforma: Record<Plataforma, number>;
+  /** meta a perseguir agora (na meta progressiva: a próxima) */
   meta: number | null;
+  /** meta progressiva: maior meta já batida no mês (0 = nenhuma); null = mês com meta individual */
+  metaBatida: number | null;
   faltas: number;
   aRepor: number;
   /** faltas do mês na regra nova, com a situação de cada uma */
@@ -172,8 +175,10 @@ export async function resumoDoMes(sb: SB, criadorId: string, mes: string): Promi
 
   const doMes = lista.filter((d) => d.data >= ini && d.data <= fim && d.agendado);
   const diasCumpridos = doMes.filter((d) => { const st = statusDe.get(d.data); return st === "postado" || st === "reposto"; }).length;
-  const metaViews = meta.data ? Number(meta.data.meta_views) : null;
-  const pagamento = calcularPagamento(total, metaViews, constancia.faltas, ajudas.count ?? 0, extrasCentavos);
+  // a partir de dez/2026: meta progressiva para todos (200 mil, 400 mil...); antes: a meta individual do gestor
+  const prog = metaEhProgressiva(mes) ? metaProgressiva(total) : null;
+  const metaViews = prog ? prog.proxima : meta.data ? Number(meta.data.meta_views) : null;
+  const pagamento = calcularPagamento(total, prog ? prog.batida || PASSO_META : metaViews, constancia.faltas, ajudas.count ?? 0, extrasCentavos);
   // "Desde ontem" = saldo de agora − saldo anotado no dia anterior (no mês novo, o anterior conta como zero)
   const desdeOntem = () => {
     if (mes !== mesDe(hoje) || !ontem.data) return { viewsDesdeOntem: null, centavosDesdeOntem: null };
@@ -190,6 +195,7 @@ export async function resumoDoMes(sb: SB, criadorId: string, mes: string): Promi
     views: total,
     viewsPorPlataforma,
     meta: metaViews,
+    metaBatida: prog ? prog.batida : null,
     faltas: constancia.faltas,
     aRepor: constancia.aRepor,
     faltasParaRepor,
@@ -296,13 +302,15 @@ export async function historicoDoAno(sb: SB, criadorId: string, ano: number): Pr
   const meta = new Map((metas.data ?? []).map((m) => [m.mes as string, Number(m.meta_views)]));
   const meses: MesHistorico[] = Array.from({ length: 12 }, (_, i) => {
     const mes = `${ano}-${String(i + 1).padStart(2, "0")}`;
-    return { mes, por: { tiktok: 0, youtube: 0, instagram: 0 }, total: 0, meta: meta.get(mes) ?? null };
+    return { mes, por: { tiktok: 0, youtube: 0, instagram: 0 }, total: 0, meta: metaEhProgressiva(mes) ? null : meta.get(mes) ?? null };
   });
   for (const r of views.data ?? []) {
     const m = meses[Number(String(r.mes).slice(5)) - 1];
     m.por[r.plataforma as Plataforma] += Number(r.views);
     m.total += Number(r.views);
   }
+  // meta progressiva: o mês mostra a maior meta batida (ou a primeira, 200 mil, se não bateu)
+  for (const m of meses) if (metaEhProgressiva(m.mes)) m.meta = metaProgressiva(m.total).batida || PASSO_META;
   return { meses, primeiroAno: primeiro.data ? Number(String(primeiro.data.mes).slice(0, 4)) : ano };
 }
 

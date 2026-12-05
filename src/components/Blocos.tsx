@@ -56,21 +56,27 @@ export function CardsGanho({ r, gestor = false }: { r: ResumoMes; gestor?: boole
         <div style={{ color: r.faltas || r.aRepor ? "var(--warn)" : "var(--muted)", fontSize: 13, marginTop: 6 }}>{constTxt}</div>
       </div>
       <div className="card" style={{ padding: 22 }}>
-        <div className="flex items-center gap-2" style={{ color: "var(--muted)" }}><Icone nome="target" />Bônus de meta (R$ 1 / 1.000 views)</div>
-        <div className="num" style={{ fontSize: 34, marginTop: 8, color: "var(--strong)" }}>{r.meta ? formatarReais(Math.round(r.meta / 10)) : "—"}</div>
+        <div className="flex items-center gap-2" style={{ color: "var(--muted)" }}><Icone nome="target" />Bônus de meta{r.metaBatida !== null ? " progressiva" : ""} (R$ 1 / 1.000 views)</div>
+        <div className="num" style={{ fontSize: 34, marginTop: 8, color: "var(--strong)" }}>{r.metaBatida ? formatarReais(p.bonusMetaCentavos) : r.meta ? formatarReais(Math.round(r.meta / 10)) : "—"}</div>
         <div style={{ color: p.bateuMeta ? "var(--ok)" : "var(--muted)", fontSize: 13, marginTop: 6 }}>
-          {!r.meta ? "O gestor ainda não definiu sua meta" : p.bateuMeta ? "Meta batida! O bônus já entrou no total ✅" : `Libera ao bater ${formatarNumero(r.meta)} views`}
+          {r.metaBatida !== null
+            ? r.metaBatida > 0
+              ? `Meta de ${formatarNumero(r.metaBatida)} batida ✅ · próxima: ${formatarNumero(r.meta ?? 0)} (+${formatarReais(Math.round(((r.meta ?? 0) - r.metaBatida) / 10))})`
+              : `Libera ao bater ${formatarNumero(r.meta ?? 0)} views · depois sobe de 200 em 200 mil`
+            : !r.meta ? "O gestor ainda não definiu sua meta" : p.bateuMeta ? "Meta batida! O bônus já entrou no total ✅" : `Libera ao bater ${formatarNumero(r.meta)} views`}
         </div>
         {r.meta ? (() => {
-          const pct = Math.min(100, (r.views / r.meta) * 100);
+          // meta progressiva: a barra mostra o caminho da meta batida até a próxima
+          const base = r.metaBatida ?? 0;
+          const pct = Math.min(100, ((r.views - base) / Math.max(1, r.meta - base)) * 100);
           return (
             <div style={{ marginTop: 12 }}>
               <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(pct)} aria-label="Progresso da meta de views" style={{ height: 10, borderRadius: 5, background: "var(--track)", overflow: "hidden" }}>
-                <div style={{ width: `${pct}%`, height: "100%", borderRadius: 5, background: p.bateuMeta ? "var(--ok)" : "linear-gradient(90deg,color-mix(in srgb, var(--gold) 72%, #000),var(--gold))", transition: "width .4s" }} />
+                <div style={{ width: `${pct}%`, height: "100%", borderRadius: 5, background: p.bateuMeta && r.metaBatida === null ? "var(--ok)" : "linear-gradient(90deg,color-mix(in srgb, var(--gold) 72%, #000),var(--gold))", transition: "width .4s" }} />
               </div>
               <div className="flex justify-between" style={{ marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
-                <span className="num" style={{ fontSize: 14, color: p.bateuMeta ? "var(--ok)" : "var(--ouro-texto)" }}>{Math.floor(pct)}%</span>
-                <span>{p.bateuMeta ? `${formatarNumero(r.views)} views` : `faltam ${formatarNumero(Math.max(0, r.meta - r.views))} views`}</span>
+                <span className="num" style={{ fontSize: 14, color: p.bateuMeta && r.metaBatida === null ? "var(--ok)" : "var(--ouro-texto)" }}>{Math.floor(pct)}%{r.metaBatida !== null ? ` até ${formatarNumero(r.meta)}` : ""}</span>
+                <span>{p.bateuMeta && r.metaBatida === null ? `${formatarNumero(r.views)} views` : `faltam ${formatarNumero(Math.max(0, r.meta - r.views))} views`}</span>
               </div>
             </div>
           );
@@ -79,7 +85,7 @@ export function CardsGanho({ r, gestor = false }: { r: ResumoMes; gestor?: boole
       <div className="card" style={{ padding: 22 }}>
         <div className="flex items-center gap-2" style={{ color: "var(--muted)" }}><Icone nome="trophy" />Total do mês até agora</div>
         <div className="num" style={{ fontSize: 34, marginTop: 8, color: gestor ? "var(--ouro-texto)" : "var(--ok)" }}>{formatarReais(p.totalCentavos)}</div>
-        <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 6 }}>{p.bateuMeta || !r.meta ? "Bruto + bônus conquistados" : `Sem o bônus de meta: +${formatarReais(Math.round(r.meta / 10))} quando bater`}</div>
+        <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 6 }}>{r.metaBatida !== null && r.meta ? `Bruto + bônus conquistados · ao bater ${formatarNumero(r.meta)}: +${formatarReais(Math.round((r.meta - r.metaBatida) / 10))}` : p.bateuMeta || !r.meta ? "Bruto + bônus conquistados" : `Sem o bônus de meta: +${formatarReais(Math.round(r.meta / 10))} quando bater`}</div>
         {p.bonusExtraCentavos > 0 && <div style={{ color: "var(--text2)", fontSize: 13, marginTop: 4, fontWeight: 600 }}>Inclui {formatarReais(p.bonusExtraCentavos)} de vídeos extras</div>}
         {p.ajudas > 0 && <div style={{ color: "var(--text2)", fontSize: 13, marginTop: 4, fontWeight: 600 }}>Inclui {formatarReais(p.bonusAjudaCentavos)} de {p.ajudas} {p.ajudas === 1 ? "gravação ajudada" : "gravações ajudadas"}</div>}
       </div>
@@ -160,8 +166,9 @@ export function AvisoAtualizacao({ ultima }: { ultima: string | null }) {
 
 /** Dashboard (modelo A): meta do mês em poucas linhas. */
 export function MetaCompacta({ r, restam }: { r: ResumoMes; restam: number }) {
-  const pct = r.meta ? Math.min(100, (r.views / r.meta) * 100) : 0;
-  const bateu = r.pagamento.bateuMeta;
+  const base = r.metaBatida ?? 0;
+  const pct = r.meta ? Math.min(100, ((r.views - base) / Math.max(1, r.meta - base)) * 100) : 0;
+  const bateu = r.pagamento.bateuMeta && r.metaBatida === null;
   return (
     <section className="card flex flex-col" style={{ gap: 12 }}>
       <TituloCard icone="target">Meta de views</TituloCard>
@@ -176,7 +183,9 @@ export function MetaCompacta({ r, restam }: { r: ResumoMes; restam: number }) {
             <span style={{ width: `${pct}%`, background: bateu ? "var(--ok)" : "var(--gold)" }} />
           </div>
           <span style={{ fontSize: 13, color: bateu ? "var(--ok)" : "var(--muted)" }}>
-            {bateu
+            {r.metaBatida
+              ? `Meta de ${formatarNumero(r.metaBatida)} batida ✅ +${formatarReais(r.pagamento.bonusMetaCentavos)} garantidos · faltam ${formatarNumero(r.meta - r.views)} para a próxima (+${formatarReais(Math.round((r.meta - r.metaBatida) / 10))})`
+              : bateu
               ? `Meta batida! +${formatarReais(r.pagamento.bonusMetaCentavos)} já entraram no total`
               : `Faltam ${formatarNumero(r.meta - r.views)} · cerca de ${formatarNumero(Math.ceil((r.meta - r.views) / Math.max(1, restam)))} por dia · bônus de ${formatarReais(Math.round(r.meta / 10))}`}
           </span>

@@ -96,7 +96,14 @@ export async function gerarNotificacoes() {
         await avisar({ tipo: "constancia", titulo: r.faltas === 1 ? "1 falta no mês" : `${r.faltas} faltas no mês`, texto: r.faltas === 1 ? "Constância caiu para 5%." : "Constância do mês zerou.", link: "/dias", chave: `faltas:${mes}:${r.faltas}` });
 
       // 3. meta
-      const marco = marcoMeta(r.views, r.meta);
+      const marco = r.metaBatida !== null ? null : marcoMeta(r.views, r.meta);
+      // meta progressiva: aviso a cada meta batida (200 mil, 400 mil...) e marcos até a primeira
+      if (r.metaBatida)
+        await avisar({ tipo: "meta", titulo: `Meta de ${formatarNumero(r.metaBatida)} batida! 🏆`, texto: `Bônus de ${formatarReais(Math.round(r.metaBatida / 10))} garantido. Próxima: ${formatarNumero(r.meta ?? 0)}.`, link: "/metas", chave: `meta:${mes}:n${r.metaBatida}` });
+      else if (r.metaBatida === 0 && r.meta) {
+        const m = marcoMeta(r.views, r.meta);
+        if (m && m < 100) await avisar({ tipo: "meta", titulo: `${m}% da meta 🎯`, texto: `Faltam ${formatarNumero(r.meta - r.views)} views.`, link: "/metas", chave: `meta:${mes}:${m}` });
+      }
       if (marco && r.meta)
         await avisar(marco === 100
           ? { tipo: "meta", titulo: "Meta batida! 🏆", texto: `Bônus de ${formatarReais(Math.round(r.meta / 10))} garantido.`, link: "/metas", chave: `meta:${mes}:100` }

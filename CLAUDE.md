@@ -40,7 +40,8 @@ Todo o texto do site é em português do Brasil.
 ## Regras de pagamento (não mude sem o gestor pedir)
 
 - Bruto = views do mês ÷ 1.000 × R$ 5. Conta toda view ganha no mês, em TikTok + YouTube + Instagram, inclusive de vídeos antigos.
-- Meta: individual por criador e por mês, definida pelo gestor. Se as views do mês ≥ meta, bônus = meta ÷ 1.000 × R$ 1. Se não bater, bônus = 0.
+- Meta até novembro/2026: individual por criador e por mês, definida pelo gestor. Se as views do mês ≥ meta, bônus = meta ÷ 1.000 × R$ 1. Se não bater, bônus = 0.
+- Meta progressiva (regra do gestor de 05/12/2026, de dezembro/2026 em diante, para todos; `metaProgressiva` e `INICIO_META_PROGRESSIVA` em `src/lib/pagamento.ts`): todo mês começa em 200 mil e sobe de 200 em 200 mil a cada meta batida (200, 400, 600 mil...). Bônus = maior meta batida ÷ 1.000 × R$ 1 (chegou a 800 mil → R$ 800). Em `ResumoMes`, `meta` é a próxima meta e `metaBatida` a maior batida (null em meses com meta individual). Ao bater uma meta, a Dashboard do criador mostra confetes uma vez por meta (`src/components/Confetes.tsx`, anotado no aparelho).
 - Constância: cada criador tem de 3 a 5 dias de postagem por semana (o resto é folga), definidos pelo gestor.
   - Perdeu um dia de postagem (regra do gestor de 11/11/2026, vale para faltas a partir de 09/11/2026, `REPOSICAO_MARCADA_DESDE`): o criador marca na aba Dias de postagem um dia para repor, até 7 dias depois da falta e sem passar do último dia do mês, e posta 1 vídeo a mais nele (qualquer dia; em dia de postagem são 2 vídeos). Uma data por falta, não dá para trocar. Não postou no dia marcado: vira falta na hora. Não marcou até o prazo: vira falta. Vídeo a mais sem data marcada não repõe. Tabela reposicoes (migração 0026); regras em `situacaoDasFaltas` (`src/lib/pagamento.ts`), tela em `src/components/ReporFaltas.tsx`.
   - Faltas antes de 09/11/2026 seguem a regra antiga: repor postando em outro dia até domingo da mesma semana, sem marcar data.

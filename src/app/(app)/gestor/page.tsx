@@ -63,7 +63,7 @@ export default async function PainelGestor({ searchParams }: { searchParams: Pro
     lista.map((cr, i) => ({ cr, i })).filter(({ cr }) => recebe(cr.id)).map(({ i }) => ({
       viewsPorDia: new Map(diasCriadores[i].map((d) => [d.dia, somaDia(d)])),
       percentual: resumos[i].pagamento.percentualConstancia,
-      meta: resumos[i].meta,
+      meta: resumos[i].metaBatida ?? resumos[i].meta,
       bonusMeta: resumos[i].pagamento.bonusMetaCentavos,
     })),
     ((gravacoesMes ?? []) as unknown as { ajudante_id: string; pedidos_ajuda: { dia: string } | { dia: string }[] }[])
