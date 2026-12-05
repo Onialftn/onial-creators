@@ -195,3 +195,7 @@ a { color: inherit; text-decoration: none; }
 /* ícone girando enquanto algo carrega (ex.: Coletar views agora) */
 .girando { animation: girar 1s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
+
+/* "Informações" do pagamento: abre só quando o link aponta para ela */
+.info-pagamento { display: none; }
+.info-pagamento:target { display: table-row; }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { notFound, redirect } from "next/navigation";
 import { Abas, Grupo } from "@/components/Abas";
 import { Avatar } from "@/components/Avatar";
@@ -6,7 +7,8 @@ import { CapaVideo } from "@/components/CapaVideo";
 import { Cabecalho, Calendario, CardsGanho, TituloCard } from "@/components/Blocos";
 import { LogoPlataforma, NOME_PLATAFORMA } from "@/components/Icone";
 import { REDES } from "@/lib/coleta/redes";
-import { PLATAFORMAS, resumoDoMes, topVideos, usuarioAtual } from "@/lib/dados";
+import { PLATAFORMAS, resumoDoMes, topVideos, usuarioAtual, viewsPorDia } from "@/lib/dados";
+import { DetalhePagamento, type PagamentoFechado } from "@/components/DetalhePagamento";
 import { DIAS_NOMES, hojeBrasil, mesAnterior, mesDe, nomeMes, quandoFoi } from "@/lib/datas";
 import { MAPAS } from "@/lib/ia/mapas";
 import { ultimosVideos } from "@/lib/seo-canal";
@@ -47,6 +49,18 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
   const capas = await capasDoCriador(id, virais).catch(() => ({} as Record<string, string>));
   const dias = new Set((agenda ?? []).map((a) => a.dia_semana as number));
   const fechados = new Set((pags ?? []).map((p) => p.mes as string));
+  // "Informações" de cada mês fechado: views por rede e meta do mês
+  const mesesFechados = [...fechados].slice(0, 6);
+  const [porDiaMeses, { data: metasMeses }] = await Promise.all([
+    Promise.all(mesesFechados.map((m) => viewsPorDia(sb, id, m).catch(() => []))),
+    sb.from("metas").select("mes, meta_views").eq("criador_id", id).in("mes", mesesFechados.length ? mesesFechados : ["-"]),
+  ]);
+  const redesDoMes = Object.fromEntries(mesesFechados.map((m, i) => {
+    const t = { tiktok: 0, youtube: 0, instagram: 0 };
+    for (const d of porDiaMeses[i]) for (const r of PLATAFORMAS) t[r] += d.por[r];
+    return [m, t];
+  }));
+  const metaDoMes = Object.fromEntries((metasMeses ?? []).map((m) => [m.mes as string, Number(m.meta_views) || null]));
 
   return (
     <>
@@ -215,19 +229,33 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
         </div>
         <div className="overflow-x-auto">
           <table className="table" style={{ minWidth: 560 }}>
-            <thead><tr>{["MÊS", "VIEWS", "FALTAS", "TOTAL", "STATUS", ""].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+            <thead><tr>{["MÊS", "VIEWS", "FALTAS", "TOTAL", "STATUS", "", ""].map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
             <tbody>
               {(pags ?? []).map((p) => (
-                <tr key={p.id}>
+                <Fragment key={p.id}>
+                <tr>
                   <td style={{ color: "var(--strong)", fontWeight: 600 }}>{nomeMes(p.mes)}</td>
                   <td>{formatarNumero(Number(p.views))}</td>
                   <td>{p.faltas}</td>
                   <td style={{ color: "var(--strong)", fontWeight: 600 }}>{formatarReais(Number(p.total_centavos))}</td>
                   <td>{p.status === "pago" ? <span className="pill-ok">Pago</span> : <span className="pill-warn">A pagar</span>}</td>
                   <td>{p.status !== "pago" && <form action={marcarPago}><input type="hidden" name="criador" value={id} /><input type="hidden" name="pagamento" value={p.id} /><button className="btn-gold" type="submit" style={{ minHeight: 36 }}>Marcar como pago</button></form>}</td>
+                  <td>{redesDoMes[p.mes] && <a href={`#info-${p.mes}`} className="btn-line" style={{ minHeight: 36, fontSize: 13, whiteSpace: "nowrap" }}>ⓘ Informações</a>}</td>
                 </tr>
+                {redesDoMes[p.mes] && (
+                  <tr className="info-pagamento" id={`info-${p.mes}`}>
+                    <td colSpan={7} style={{ background: "var(--bg)" }}>
+                      <div className="flex items-center justify-between" style={{ paddingTop: 6 }}>
+                        <b style={{ color: "var(--strong)" }}>De onde saiu o valor de {nomeMes(p.mes)}</b>
+                        <a href="#pagamentos" aria-label="Fechar informações" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "underline" }}>fechar</a>
+                      </div>
+                      <DetalhePagamento p={p as PagamentoFechado} porRede={redesDoMes[p.mes]} meta={metaDoMes[p.mes] ?? null} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
-              {(pags ?? []).length === 0 && <tr><td colSpan={6} style={{ color: "var(--muted)" }}>Nenhum mês fechado ainda. Feche o mês depois que ele terminar para registrar o valor.</td></tr>}
+              {(pags ?? []).length === 0 && <tr><td colSpan={7} style={{ color: "var(--muted)" }}>Nenhum mês fechado ainda. Feche o mês depois que ele terminar para registrar o valor.</td></tr>}
             </tbody>
           </table>
         </div>
