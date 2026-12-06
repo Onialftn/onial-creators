@@ -105,6 +105,16 @@ export async function reativarCriador(f: FormData) {
   voltar(criador, "Voltou para a equipe. Ele já pode entrar no site de novo.");
 }
 
+/** Zera as faltas do criador: daqui para frente só contam as faltas a partir de hoje. */
+export async function zerarFaltas(f: FormData) {
+  const { sb } = await gestor();
+  const criador = texto(f, "criador");
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const { error } = await sb.from("perfis").update({ contar_faltas_desde: hoje }).eq("id", criador);
+  if (error) voltar(criador, "Não consegui zerar as faltas. Tente de novo.");
+  voltar(criador, `Faltas zeradas. A partir de hoje (${hoje.split("-").reverse().join("/")}) volta a contar normalmente.`);
+}
+
 export async function salvarMeta(f: FormData) {
   const { sb } = await gestor();
   const criador = texto(f, "criador");

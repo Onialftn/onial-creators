@@ -14,7 +14,7 @@ import { MAPAS } from "@/lib/ia/mapas";
 import { ultimosVideos } from "@/lib/seo-canal";
 import { capasDoCriador } from "@/lib/coleta/capas";
 import { formatarNumero, formatarReais } from "@/lib/pagamento";
-import { fecharMes, lancarViews, marcarPago, pagarParte, registrarDia, salvarAgenda, salvarMapasDia, salvarMeta, salvarRecebe, renomearCriador, zerarRede, desligarCriador, reativarCriador } from "../../acoes";
+import { fecharMes, lancarViews, marcarPago, pagarParte, registrarDia, salvarAgenda, salvarMapasDia, salvarMeta, zerarFaltas, salvarRecebe, renomearCriador, zerarRede, desligarCriador, reativarCriador } from "../../acoes";
 import { AbasGestor, Retorno } from "../../comum";
 
 export const maxDuration = 60;
@@ -247,6 +247,16 @@ export default async function CriadorGestor({ params, searchParams }: { params: 
         <TituloCard icone="cal" direita={`${r.diasCumpridos} de ${r.diasAgendados} dias cumpridos · ${r.faltas} ${r.faltas === 1 ? "falta" : "faltas"}`}>Calendário de {nomeMes(mes).split(" ")[0]}</TituloCard>
         <Calendario dias={r.calendario} mapas={Object.fromEntries((mapas ?? []).map((m) => [m.dia_semana as number, m.mapa as string]))} />
         <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>Os dias são marcados sozinhos pelos vídeos postados nas redes conectadas, uns 10 minutos depois de postar (as views do dia entram na coleta das 06:00).</p>
+        {(r.faltas > 0 || r.aRepor > 0) && (
+          <details style={{ fontSize: 13 }}>
+            <summary style={{ cursor: "pointer", color: "var(--accent-text)", width: "fit-content" }}>Zerar faltas</summary>
+            <form action={zerarFaltas} className="flex flex-wrap items-center gap-2" style={{ marginTop: 6 }}>
+              <input type="hidden" name="criador" value={id} />
+              <span style={{ color: "var(--muted)" }}>Tira as faltas até hoje e volta a contar a partir de hoje.</span>
+              <button className="btn-line" type="submit" style={{ minHeight: 34 }}>Sim, zerar</button>
+            </form>
+          </details>
+        )}
       </section>
       </Grupo>
 

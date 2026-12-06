@@ -2,7 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { BONUS_META_CENTAVOS_POR_MIL, PASSO_META, REPOSICAO_MARCADA_DESDE, metaEhProgressiva, metaProgressiva, aPartirDoInicio, calcularConstancia, calcularPagamento, prazoParaRepor, situacaoDasFaltas, sobraParaRepor, fimDaSemana as fimDaSemanaDe, inicioDaSemana as inicioDaSemanaDe, type DiaPostagem, type Reposicao, type SituacaoFalta } from "@/lib/pagamento";
+import { BONUS_META_CENTAVOS_POR_MIL, INICIO_CONSTANCIA, PASSO_META, REPOSICAO_MARCADA_DESDE, metaEhProgressiva, metaProgressiva, aPartirDoInicio, calcularConstancia, calcularPagamento, prazoParaRepor, situacaoDasFaltas, sobraParaRepor, fimDaSemana as fimDaSemanaDe, inicioDaSemana as inicioDaSemanaDe, type DiaPostagem, type Reposicao, type SituacaoFalta } from "@/lib/pagamento";
 import { postagensPorDia, type VideoPostado } from "@/lib/postagens";
 import { diaDaSemana, hojeBrasil, intervalo, mesDe, primeiroDia, ultimoDia } from "@/lib/datas";
 
@@ -87,7 +87,7 @@ export async function resumoDoMes(sb: SB, criadorId: string, mes: string): Promi
   const semIni = inicioDaSemanaDe(ini);
   const semFim = fimDaSemanaDe(fim);
 
-  const [views, meta, agenda, dias, videos, ontem, ajudas, extras, extrasNaSemana, repos] = await Promise.all([
+  const [views, meta, agenda, dias, videos, ontem, ajudas, extras, extrasNaSemana, repos, quem] = await Promise.all([
     // soma pronta no banco (a leitura direta de views_diarias corta em 1.000 linhas)
     sb.from("ranking_mensal").select("plataforma, views").eq("criador_id", criadorId).eq("mes", mes),
     sb.from("metas").select("meta_views").eq("criador_id", criadorId).eq("mes", mes).maybeSingle(),
@@ -104,7 +104,11 @@ export async function resumoDoMes(sb: SB, criadorId: string, mes: string): Promi
     sb.from("entregas_extra").select("status, extras!inner(prazo)").eq("criador_id", criadorId).in("status", ["enviado", "aprovado"]).gte("extras.prazo", semIni).lte("extras.prazo", semFim),
     // dias marcados para repor faltas (regra nova)
     sb.from("reposicoes").select("falta, dia").eq("criador_id", criadorId).gte("falta", semIni).lte("falta", semFim),
+    // o gestor pode zerar as faltas de um criador: elas passam a contar a partir de uma data
+    sb.from("perfis").select("contar_faltas_desde").eq("id", criadorId).maybeSingle(),
   ]);
+  const desde = quem.data?.contar_faltas_desde ? String(quem.data.contar_faltas_desde) : null;
+  const inicioFaltas = desde && desde > INICIO_CONSTANCIA ? desde : INICIO_CONSTANCIA;
   const reposicoes: Reposicao[] = (repos.data ?? []).map((r) => ({ falta: String(r.falta), dia: String(r.dia) }));
   const extrasPorDia = new Map<string, number>();
   for (const e of (extrasNaSemana.data ?? []) as unknown as { extras: { prazo: string } | { prazo: string }[] }[]) {
@@ -131,7 +135,7 @@ export async function resumoDoMes(sb: SB, criadorId: string, mes: string): Promi
     agendado: agendados.has(diaDaSemana(data)),
     postagens: postagens.get(data) ?? 0,
     extras: Math.min(extrasPorDia.get(data) ?? 0, postagens.get(data) ?? 0),
-  })));
+  })), inicioFaltas);
   const constancia = calcularConstancia(lista, hoje, mes, reposicoes);
   const situacao = situacaoDasFaltas(lista, reposicoes, hoje);
   const diaMarcado = new Map(reposicoes.map((r) => [r.falta, r.dia]));

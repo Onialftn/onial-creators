@@ -48,6 +48,7 @@ Todo o texto do site é em português do Brasil.
   - Mínimo de 1 vídeo por dia de postagem. Vídeo extra (pago à parte) nunca conta como reposição (`sobraParaRepor` em `src/lib/pagamento.ts`).
   - Faltas no mês (dias não repostos): 0 faltas = 10% do bruto; 1 falta = 5%; 2 ou mais = 0%.
   - Faltas só contam a partir de 31/10/2026 (o gestor zerou todas as faltas): `INICIO_CONSTANCIA` em `src/lib/pagamento.ts`. Antes disso nenhum dia é obrigatório e os vídeos desses dias não repõem faltas.
+  - Zerar faltas de um criador (botão "Zerar faltas" no calendário da ficha): `perfis.contar_faltas_desde` (migração 0030). Antes dessa data nenhum dia dele é obrigatório. Em 06/12/2026 o gestor zerou as de Nolram e Brookftn.
 - Gravações (pedido do gestor): R$ 25 fixos por gravação em que o criador ajudou (qualquer duração), quando quem pediu ajuda confirma que ele estava presente. Conta no mês do dia da gravação. Tabelas pedidos_ajuda e ajudas; regras em `src/lib/gravar.ts`.
 - Vídeos extras (pedido do gestor): o gestor cria um extra com valor, descrição, regras e o dia do vídeo (vale só nesse dia, das 08:00 às 22:00 de Brasília; o link só é aceito nesse horário); qualquer criador pode fazer, manda o link e o gestor aprova. O valor entra no mês da aprovação. Tabelas extras e entregas_extra.
 - Total = bruto + bruto × constância% + bônus de meta + bônus de ajuda + extras aprovados.
